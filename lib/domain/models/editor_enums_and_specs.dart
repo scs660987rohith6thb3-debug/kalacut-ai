@@ -179,8 +179,9 @@ enum TrackType {
   overlay('overlay', 'B-Roll / Overlay', Color(0xFFFB923C)),
   originalAudio('original_audio', 'Dialogue (Original)', Color(0xFF22D3EE)),
   music('music', 'Music / BGM', Color(0xFF14B8A6)),
-  sfx('sfx', 'SFX', Color(0xFFEC4899)),
-  captions('captions', 'Captions', Color(0xFFF5A623));
+  sfx('sfx', 'SFX', Color(0xFFF472B6)),
+  captions('captions', 'Captions', Color(0xFFE89B2D)),
+  effects('effects', 'Effects / LUT', Color(0xFFA78BFA));
 
   const TrackType(this.id, this.label, this.color);
   final String id;

@@ -637,6 +637,11 @@ class EditorProject {
     this.exportBranding = ExportBrandingOption.none,
     this.referenceAssetId,
     this.thumbnailPath,
+    this.durationMs = 0,
+    this.clipOrderJson = '[]',
+    this.referenceMediaJson = '[]',
+    this.editingPlanJson = '',
+    this.planApproved = false,
   });
 
   final String id;
@@ -655,6 +660,11 @@ class EditorProject {
   final ExportBrandingOption exportBranding; // OFF by default (no unwanted watermark)
   final String? referenceAssetId;
   final String? thumbnailPath;
+  final int durationMs;
+  final String clipOrderJson;
+  final String referenceMediaJson;
+  final String editingPlanJson;
+  final bool planApproved;
 
   EditorProject copyWith({
     String? title,
@@ -671,6 +681,11 @@ class EditorProject {
     ExportBrandingOption? exportBranding,
     String? referenceAssetId,
     String? thumbnailPath,
+    int? durationMs,
+    String? clipOrderJson,
+    String? referenceMediaJson,
+    String? editingPlanJson,
+    bool? planApproved,
   }) =>
       EditorProject(
         id: id,
@@ -690,6 +705,11 @@ class EditorProject {
         exportBranding: exportBranding ?? this.exportBranding,
         referenceAssetId: referenceAssetId ?? this.referenceAssetId,
         thumbnailPath: thumbnailPath ?? this.thumbnailPath,
+        durationMs: durationMs ?? this.durationMs,
+        clipOrderJson: clipOrderJson ?? this.clipOrderJson,
+        referenceMediaJson: referenceMediaJson ?? this.referenceMediaJson,
+        editingPlanJson: editingPlanJson ?? this.editingPlanJson,
+        planApproved: planApproved ?? this.planApproved,
       );
 
   Map<String, dynamic> toMap() => {
@@ -709,6 +729,11 @@ class EditorProject {
         'export_branding': exportBranding.id,
         'reference_asset_id': referenceAssetId,
         'thumbnail_path': thumbnailPath,
+        'duration_ms': durationMs,
+        'clip_order_json': clipOrderJson,
+        'reference_media_json': referenceMediaJson,
+        'editing_plan_json': editingPlanJson,
+        'plan_approved': planApproved ? 1 : 0,
       };
 
   factory EditorProject.fromMap(Map<String, dynamic> map) {
@@ -717,7 +742,7 @@ class EditorProject {
     final brandingId = map['export_branding'] as String? ?? 'none';
     return EditorProject(
       id: map['id'] as String,
-      title: map['title'] as String? ?? 'Untitled Project',
+      title: map['title'] as String? ?? AppConstants.defaultProjectName,
       createdAtMs: map['created_at_ms'] as int? ?? 0,
       updatedAtMs: map['updated_at_ms'] as int? ?? 0,
       aspectRatio:
@@ -742,6 +767,11 @@ class EditorProject {
       ),
       referenceAssetId: map['reference_asset_id'] as String?,
       thumbnailPath: map['thumbnail_path'] as String?,
+      durationMs: map['duration_ms'] as int? ?? 0,
+      clipOrderJson: map['clip_order_json'] as String? ?? '[]',
+      referenceMediaJson: map['reference_media_json'] as String? ?? '[]',
+      editingPlanJson: map['editing_plan_json'] as String? ?? '',
+      planApproved: (map['plan_approved'] as int? ?? 0) == 1,
     );
   }
 }

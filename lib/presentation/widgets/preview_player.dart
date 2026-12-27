@@ -19,6 +19,7 @@ class PreviewPlayer extends StatefulWidget {
     required this.playheadMs,
     required this.totalDurationMs,
     required this.onPositionChanged,
+    this.subtitleStyle,
     this.showSafeZones = true,
   });
 
@@ -31,6 +32,7 @@ class PreviewPlayer extends StatefulWidget {
   final int playheadMs;
   final int totalDurationMs;
   final ValueChanged<int> onPositionChanged;
+  final SubtitleStyleSpec? subtitleStyle;
   final bool showSafeZones;
 
   @override
@@ -283,35 +285,46 @@ class _PreviewPlayerState extends State<PreviewPlayer> {
                           ),
                         ),
 
-                      // Live synchronized Telugu / Roman Telugu / Bilingual subtitle overlay
+                      // Live synchronized multilingual / Roman / bilingual subtitle overlay
                       if (widget.activeCaption != null)
                         Positioned(
                           left: 10,
                           right: 10,
-                          bottom: 18,
+                          top: widget.subtitleStyle?.position == SubtitlePosition.top
+                              ? 36
+                              : (widget.subtitleStyle?.position == SubtitlePosition.middle ? 0 : null),
+                          bottom: widget.subtitleStyle?.position == SubtitlePosition.top
+                              ? null
+                              : (widget.subtitleStyle?.position == SubtitlePosition.middle ? 0 : 18),
                           child: Center(
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
                                 vertical: 5,
                               ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.68),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
+                              decoration: (widget.subtitleStyle?.showBackgroundBox ?? true)
+                                  ? BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.68),
+                                      borderRadius: BorderRadius.circular(6),
+                                    )
+                                  : null,
                               child: Text(
                                 widget.activeCaption!
                                     .displayText(widget.captionMode),
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: widget.subtitleStyle != null
+                                      ? Color(widget.subtitleStyle!.primaryColorHex)
+                                      : Colors.white,
                                   fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: (widget.subtitleStyle?.bold ?? true)
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
                                   height: 1.25,
-                                  fontFamilyFallback: [
+                                  fontFamilyFallback: const [
                                     AppConstants.teluguFontFamily,
                                   ],
-                                  shadows: [
+                                  shadows: const [
                                     Shadow(
                                       blurRadius: 4,
                                       color: Colors.black,

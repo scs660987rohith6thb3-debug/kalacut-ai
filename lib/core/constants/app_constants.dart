@@ -200,14 +200,15 @@ class AppConstants {
   // Official Phase 2 Branding (NON-NEGOTIABLE)
   static const String appName = 'Steeve Flashedits';
   static const String developerAttribution = 'Developed By Steeve Rohith';
-  static const String appTagline = 'Global Offline-First AI Video Editor';
-  static const String appVersion = '2.0.0';
+  static const String appTagline = 'Create Without Limits. Edit Anywhere.';
+  static const String defaultProjectName = 'Untitled Project';
+  static const String appVersion = '2.1.0';
   static const String defaultUiLanguage = 'en';
   static const String defaultSpokenLanguage = 'auto';
 
-  // Preserved storage identifier so upgrades from Phase 1 keep all existing user projects!
+  // Preserved storage identifier so upgrades keep all existing user projects!
   static const String dbName = 'kalacut_ai.db';
-  static const int dbVersion = 2;
+  static const int dbVersion = 3;
 
   // Preserved Android applicationId for safe upgrade continuity
   static const String androidApplicationId = 'com.kalacut.ai';

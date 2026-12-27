@@ -6,15 +6,17 @@ import '../../core/theme/app_theme.dart';
 import '../../domain/models/editor_enums_and_specs.dart';
 import '../../domain/models/timeline_models.dart';
 import '../../state/editor_providers.dart';
+import '../widgets/ai_tools_panel.dart';
 import '../widgets/audio_clarification_dialog.dart';
-import '../widgets/editing_sheets.dart';
+import '../widgets/caption_editor_dialog.dart';
 import '../widgets/preview_player.dart';
-import '../widgets/timeline_view.dart';
-import 'ai_director_screen.dart';
+import '../widgets/timeline_panel.dart';
 import 'audio_studio_screen.dart';
 import 'captions_screen.dart';
 import 'export_screen.dart';
 
+/// Cohesive Phase 2 Editor Screen connecting live preview, save status, undo/redo,
+/// AI Tools panel, Caption Editor, Audio Guard, editable 7-track TimelinePanel, and Export.
 class EditorScreen extends ConsumerWidget {
   const EditorScreen({super.key});
 
@@ -27,11 +29,11 @@ class EditorScreen extends ConsumerWidget {
     if (project == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Editor')),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Center(child: CircularProgressIndicator(color: AppColors.amber)),
       );
     }
 
-    // Find active clip, asset, caption, and hook at current playhead.
+    // Active clip, asset, caption (respecting timingOffsetMs), and hook at playhead.
     TimelineClip? activeClip;
     for (final c in editor.videoClips) {
       if (editor.playheadMs >= c.timelineStartMs && editor.playheadMs <= c.timelineEndMs) {
@@ -42,9 +44,12 @@ class EditorScreen extends ConsumerWidget {
     activeClip ??= editor.selectedClip ?? (editor.videoClips.isNotEmpty ? editor.videoClips.first : null);
     final activeAsset = activeClip != null ? editor.assetsById[activeClip.mediaAssetId] : null;
 
+    final offsetMs = project.subtitleStyle.timingOffsetMs;
     CaptionCue? activeCaption;
     for (final cue in editor.captions) {
-      if (editor.playheadMs >= cue.startMs && editor.playheadMs <= cue.endMs) {
+      final adjustedStart = cue.startMs + offsetMs;
+      final adjustedEnd = cue.endMs + offsetMs;
+      if (editor.playheadMs >= adjustedStart && editor.playheadMs <= adjustedEnd) {
         activeCaption = cue;
         break;
       }
@@ -64,9 +69,35 @@ class EditorScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(project.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(
-              '${project.aspectRatio.id} • ${project.resolution.label} • ${project.fps}fps',
-              style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+            Row(
+              children: [
+                Text(
+                  '${project.aspectRatio.id} • ${project.resolution.shortSide}p • ${project.fps}fps',
+                  style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: () async {
+                    await ctrl.saveNow();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Project saved locally.')),
+                      );
+                    }
+                  },
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.cloud_done_outlined, size: 11, color: AppColors.emerald),
+                      SizedBox(width: 3),
+                      Text(
+                        'Saved',
+                        style: TextStyle(fontSize: 10, color: AppColors.emerald, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -88,7 +119,7 @@ class EditorScreen extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 minimumSize: Size.zero,
               ),
-              icon: const Icon(Icons.file_upload_outlined, size: 16),
+              icon: const Icon(Icons.file_upload_outlined, size: 15),
               label: const Text('Export', style: TextStyle(fontSize: 12)),
               onPressed: () {
                 if (editor.pendingClarifications.isNotEmpty) {
@@ -109,13 +140,14 @@ class EditorScreen extends ConsumerWidget {
             children: [
               // Upper studio preview monitor
               Expanded(
-                flex: 52,
+                flex: 48,
                 child: PreviewPlayer(
                   aspectRatio: project.aspectRatio,
                   activeClip: activeClip,
                   activeAsset: activeAsset,
                   activeCaption: activeCaption,
                   captionMode: project.captionMode,
+                  subtitleStyle: project.subtitleStyle,
                   activeHook: activeHook,
                   playheadMs: editor.playheadMs,
                   totalDurationMs: editor.totalDurationMs,
@@ -123,187 +155,78 @@ class EditorScreen extends ConsumerWidget {
                 ),
               ),
 
-              // Quick studio feature ribbon (AI Director, Telugu Captions, Audio Guard, Import)
+              // Restrained studio quick-action ribbon
               Container(
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                color: AppColors.surfaceElevated,
+                decoration: const BoxDecoration(
+                  color: AppColors.surfaceElevated,
+                  border: Border(top: BorderSide(color: AppColors.border)),
+                ),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
                     _ribbonButton(
-                      icon: Icons.add_box_outlined,
-                      label: 'Import Video',
-                      color: AppColors.blue,
-                      onTap: () => _pickAndImport(context, ref, MediaKind.video),
-                    ),
-                    _ribbonButton(
-                      icon: Icons.auto_awesome_rounded,
-                      label: 'AI Director',
-                      color: AppColors.violet,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const AiDirectorScreen()),
+                      icon: Icons.auto_awesome_outlined,
+                      label: 'AI Tools',
+                      accent: AppColors.amber,
+                      onTap: () => showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => const AiToolsPanel(),
                       ),
                     ),
                     _ribbonButton(
-                      icon: Icons.subtitles_rounded,
+                      icon: Icons.subtitles_outlined,
                       label: 'Captions',
-                      color: AppColors.cyan,
+                      accent: AppColors.cyan,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const CaptionsScreen()),
                       ),
                     ),
                     _ribbonButton(
-                      icon: Icons.shield_rounded,
+                      icon: Icons.edit_note_rounded,
+                      label: 'Edit Cue',
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (_) => CaptionEditorDialog(
+                          projectId: project.id,
+                          defaultMediaAssetId: activeAsset?.id ??
+                              (editor.assets.isNotEmpty ? editor.assets.first.id : ''),
+                          initialStyle: project.subtitleStyle,
+                          displayMode: project.captionMode,
+                          existing: activeCaption,
+                          initialLanguage: project.preferredLanguage,
+                          initialStartMs: editor.playheadMs,
+                        ),
+                      ),
+                    ),
+                    _ribbonButton(
+                      icon: Icons.shield_outlined,
                       label: 'Audio Guard',
-                      color: AppColors.emerald,
+                      accent: AppColors.emerald,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const AudioStudioScreen()),
                       ),
                     ),
                     _ribbonButton(
-                      icon: Icons.music_note_rounded,
-                      label: 'Add Music',
-                      color: AppColors.teal,
+                      icon: Icons.music_note_outlined,
+                      label: 'Music',
                       onTap: () => _pickAndImport(context, ref, MediaKind.audio),
                     ),
                     _ribbonButton(
                       icon: Icons.aspect_ratio_rounded,
                       label: project.aspectRatio.id,
-                      color: AppColors.amber,
                       onTap: () => _pickAspectRatio(context, ref, project.aspectRatio),
                     ),
                   ],
                 ),
               ),
 
-              // Multi-track interactive timeline
-              Expanded(
-                flex: 38,
-                child: MultiTrackTimelineView(
-                  tracks: editor.tracks,
-                  clips: editor.clips,
-                  captions: editor.captions,
-                  hooks: editor.hooks,
-                  beatMarkers: editor.allBeats,
-                  selectedClipId: editor.selectedClipId,
-                  playheadMs: editor.playheadMs,
-                  totalDurationMs: editor.totalDurationMs,
-                  zoom: editor.timelineZoom,
-                  captionMode: project.captionMode,
-                  onSelectClip: ctrl.selectClip,
-                  onScrub: ctrl.setPlayhead,
-                  onToggleTrackMute: ctrl.toggleTrackMute,
-                  onToggleTrackLock: ctrl.toggleTrackLock,
-                  onZoomChanged: ctrl.setTimelineZoom,
-                ),
-              ),
-
-              // Bottom precision clip editing toolbar
-              SafeArea(
-                top: false,
-                child: Container(
-                  height: 62,
-                  decoration: const BoxDecoration(
-                    color: AppColors.surface,
-                    border: Border(top: BorderSide(color: AppColors.border)),
-                  ),
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    children: [
-                      _toolItem(
-                        icon: Icons.content_cut_rounded,
-                        label: 'Split',
-                        onTap: editor.selectedClip == null
-                            ? null
-                            : ctrl.splitSelectedClipAtPlayhead,
-                      ),
-                      _toolItem(
-                        icon: Icons.tune_rounded,
-                        label: 'Trim/Speed',
-                        onTap: editor.selectedClip == null
-                            ? null
-                            : () {
-                                final clip = editor.selectedClip!;
-                                final maxDur = editor.assetsById[clip.mediaAssetId]?.durationMs ??
-                                    clip.sourceEndMs;
-                                showModalBottomSheet(
-                                  context: context,
-                                  isScrollControlled: true,
-                                  builder: (_) => ClipControlsSheet(
-                                    clip: clip,
-                                    maxSourceDurationMs: maxDur,
-                                    onSave: ctrl.updateClip,
-                                  ),
-                                );
-                              },
-                      ),
-                      _toolItem(
-                        icon: Icons.graphic_eq_rounded,
-                        label: 'Cut Silence',
-                        onTap: editor.assets.isEmpty
-                            ? null
-                            : () async {
-                                await ctrl.removeSilencesAutomatically();
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Removed silent gaps using Silero VAD segments.'),
-                                    ),
-                                  );
-                                }
-                              },
-                      ),
-                      _toolItem(
-                        icon: Icons.compare_arrows_rounded,
-                        label: 'Transition',
-                        onTap: editor.selectedClip == null
-                            ? null
-                            : () {
-                                final clip = editor.selectedClip!;
-                                showModalBottomSheet(
-                                  context: context,
-                                  builder: (_) => TransitionPickerSheet(
-                                    initial: clip.transitionIn,
-                                    onSave: (spec) => ctrl.updateClip(
-                                      clip.copyWith(transitionIn: spec),
-                                    ),
-                                  ),
-                                );
-                              },
-                      ),
-                      _toolItem(
-                        icon: Icons.color_lens_rounded,
-                        label: 'Color/LUT',
-                        onTap: editor.selectedClip == null
-                            ? null
-                            : () {
-                                final clip = editor.selectedClip!;
-                                showModalBottomSheet(
-                                  context: context,
-                                  isScrollControlled: true,
-                                  builder: (_) => ColorGradingSheet(
-                                    initialGrade: clip.colorGrade,
-                                    onChanged: (grade) => ctrl.updateClip(
-                                      clip.copyWith(colorGrade: grade),
-                                    ),
-                                    onApplyAll: ctrl.applyGradeToAllVideoClips,
-                                  ),
-                                );
-                              },
-                      ),
-                      _toolItem(
-                        icon: Icons.delete_outline_rounded,
-                        label: 'Delete',
-                        color: AppColors.rose,
-                        onTap: editor.selectedClip == null
-                            ? null
-                            : ctrl.deleteSelectedClip,
-                      ),
-                    ],
-                  ),
-                ),
+              // Upgraded editable 7-track multitrack timeline panel
+              const Expanded(
+                flex: 48,
+                child: TimelinePanel(),
               ),
             ],
           ),
@@ -315,8 +238,8 @@ class EditorScreen extends ConsumerWidget {
               left: 12,
               right: 12,
               child: Material(
-                color: AppColors.rose.withValues(alpha: 0.92),
-                borderRadius: BorderRadius.circular(10),
+                color: AppColors.rose.withValues(alpha: 0.94),
+                borderRadius: BorderRadius.circular(9),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   child: Row(
@@ -335,7 +258,7 @@ class EditorScreen extends ConsumerWidget {
               ),
             ),
 
-          // Busy analysis progress overlay
+          // Honest busy analysis overlay
           if (editor.isBusy)
             Container(
               color: Colors.black.withValues(alpha: 0.65),
@@ -345,7 +268,7 @@ class EditorScreen extends ConsumerWidget {
                 margin: const EdgeInsets.symmetric(horizontal: 32),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: AppColors.borderStrong),
                 ),
                 child: Column(
@@ -370,65 +293,36 @@ class EditorScreen extends ConsumerWidget {
   Widget _ribbonButton({
     required IconData icon,
     required String label,
-    required Color color,
+    Color? accent,
     required VoidCallback onTap,
   }) {
+    final fg = accent ?? AppColors.textPrimary;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(7),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: color.withValues(alpha: 0.45)),
+            color: AppColors.surfaceHigh,
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: AppColors.border),
           ),
           child: Row(
             children: [
-              Icon(icon, size: 15, color: color),
+              Icon(icon, size: 15, color: fg),
               const SizedBox(width: 5),
               Text(
                 label,
                 style: TextStyle(
-                  color: color,
+                  color: fg,
                   fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  fontFamilyFallback: const [AppConstants.teluguFontFamily],
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _toolItem({
-    required IconData icon,
-    required String label,
-    Color? color,
-    VoidCallback? onTap,
-  }) {
-    final disabled = onTap == null;
-    final fg = disabled ? AppColors.textMuted : (color ?? AppColors.textPrimary);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: SizedBox(
-        width: 72,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 21, color: fg),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(color: fg, fontSize: 10.5, fontWeight: FontWeight.w600),
-            ),
-          ],
         ),
       ),
     );
@@ -499,7 +393,7 @@ class EditorScreen extends ConsumerWidget {
     WidgetRef ref,
     AudioClarificationQuestion q,
   ) {
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (_) => AudioClarificationDialog(
         question: q,

@@ -1,20 +1,22 @@
-# QA & Release Engineering Checklist — Steeve Flashedits (v2.0.0)
+# QA & Release Engineering Checklist — Steeve Flashedits (v2.1.0)
 
 **Developer:** Developed By Steeve Rohith  
-**Android Application ID:** `com.kalacut.ai` (preserved for seamless Phase 1 → Phase 2 upgrade)
+**Tagline:** Create Without Limits. Edit Anywhere.  
+**Android Application ID:** `com.kalacut.ai` (preserved for seamless upgrade continuity)
 
 ## 1. Automated Verification Status (Host Linux + CI)
 
-- [x] `flutter analyze --no-fatal-infos` — **0 errors**
+- [x] `flutter analyze --no-fatal-infos` — **0 errors, 0 warnings** (31 info notices for Flutter 3.47+ `material_ui` migration / deprecations)
 - [x] Unit tests: `AudioPolicyGuard` (per-video V1 preserve / V2 keep dialogue + replace BGM, ambiguity blocking, export audit)
 - [x] Unit tests: `UniversalRomanizationEngine` (Telugu, Hindi, Tamil, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Arabic, Japanese Kana, Korean Hangul, Cyrillic + honest Chinese Hanzi limitation)
 - [x] Unit tests: `OfflineTranslationEngine` (separate from Romanization, timestamp preservation, honest NMT limitation)
 - [x] Unit tests: `TeluguIntelligenceEngine` (backward compatibility, Andhra spellings, 6 subtitle modes, SRT/ASS styling & timing shift)
 - [x] Unit tests: `VadSilenceEngine` & `BeatDetectionEngine` (real 16-bit PCM WAV silence split & 120 BPM detection)
 - [x] Unit tests: `SmartReframeEngine`, `TwoHookEngine`, `AiDirectorEngine`
-- [x] Unit tests: SQLite `v1 → v2` non-destructive schema migration & `app_settings` persistence (`sqflite_common_ffi`)
-- [x] Real E2E FFmpeg test: 1080×1920 (9:16) & 1920×1080 (16:9) H.264/AAC export with `xfade`, 3D `.cube` LUT, bilingual ASS burning, `V1` preserved / `V2` dialogue+BGM mix
-- [x] Widget tests: Splash/Home branding (`Steeve Flashedits` & `Developed By Steeve Rohith`), `AudioClarificationDialog`, `MultiTrackTimelineView`
+- [x] Unit tests: `ProjectWorkflowController` (manual reorder preserving order, remove, safe cancel, honest failure on unsupported/missing clips), `AnalysisProgressState` (no fake progress), `StoredEditingPlanSummary` JSON round-trip, export bitrate/size estimator
+- [x] Unit tests: SQLite `v1 → v2` & `v2 → v3` non-destructive schema migrations & `app_settings` persistence (`sqflite_common_ffi`)
+- [x] Real E2E FFmpeg test: 1080×1920 (9:16) & 1920×1080 (16:9) H.264/AAC export with `xfade`, 3D `.cube` LUT, Telugu ASS, `V1` preserved / `V2` dialogue+BGM mix
+- [x] Widget tests: `ProjectHubScreen` (branding, tagline, empty state, search), `NewProjectScreen` (Steps 1–3), `AiAnalysisScreen` (8 honest stages), `EditingPlanScreen` (3 exact actions & approval gate), `CaptionEditorDialog`, `AudioClarificationDialog`, `MultiTrackTimelineView` (7 tracks including `Effects / LUT`)
 
 ## 2. Physical Android Device QA Matrix (PENDING — No Physical Device Attached Here)
 
@@ -23,7 +25,7 @@ Run these manually on real phones across RAM tiers before Play Store production 
 | Test Case | 4GB RAM | 6GB RAM | 8GB+ RAM | Notes |
 |---|---|---|---|---|
 | Fresh install & Onboarding | ⬜ | ⬜ | ⬜ | Confirm `Steeve Flashedits` launcher name & icon |
-| Upgrade over Phase 1 APK | ⬜ | ⬜ | ⬜ | Confirm existing SQLite projects survive intact (`v1 → v2`) |
+| Upgrade over Phase 1 / v2.0 APK | ⬜ | ⬜ | ⬜ | Confirm existing SQLite projects survive intact (`v1 → v2 → v3`) |
 | Media import (multiple clips, scoped storage) | ⬜ | ⬜ | ⬜ | Test Android 13/14/15 `READ_MEDIA_VIDEO` / `READ_MEDIA_AUDIO` |
 | Playback & timeline scrubbing | ⬜ | ⬜ | ⬜ | Check frame seek smoothness & audio sync |
 | Audio preservation (V1 safe / V2 replace BGM) | ⬜ | ⬜ | ⬜ | Listen closely to exported audio |

@@ -5,31 +5,29 @@ import 'package:kalacut_ai/domain/models/analysis_and_director_models.dart';
 import 'package:kalacut_ai/domain/models/editor_enums_and_specs.dart';
 import 'package:kalacut_ai/domain/models/timeline_models.dart';
 import 'package:kalacut_ai/main.dart';
-import 'package:kalacut_ai/presentation/screens/home_screen.dart';
+import 'package:kalacut_ai/presentation/screens/project_hub_screen.dart';
 import 'package:kalacut_ai/presentation/widgets/audio_clarification_dialog.dart';
 import 'package:kalacut_ai/presentation/widgets/timeline_view.dart';
 import 'package:kalacut_ai/state/editor_providers.dart';
 
 void main() {
-  testWidgets('HomeScreen renders Steeve Flashedits branding, Developed By Steeve Rohith, and global skills', (tester) async {
+  testWidgets('ProjectHubScreen renders Steeve Flashedits branding, tagline, attribution, and empty state', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           projectsListProvider.overrideWith(_EmptyProjectsController.new),
         ],
-        child: const SteeveFlasheditsApp(homeOverride: HomeScreen()),
+        child: const SteeveFlasheditsApp(homeOverride: ProjectHubScreen()),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Steeve Flashedits'), findsOneWidget);
     expect(find.text('Developed By Steeve Rohith'), findsOneWidget);
-    expect(find.textContaining('100% Free'), findsOneWidget);
+    expect(find.text('Create Without Limits. Edit Anywhere.'), findsOneWidget);
     expect(find.text('New Project'), findsOneWidget);
-    expect(find.text('21+ Global Languages'), findsOneWidget);
-    expect(find.text('Universal Romanization'), findsOneWidget);
-    expect(find.text('Audio Preservation Guard'), findsOneWidget);
-    expect(find.text('Two-Hook Engine'), findsOneWidget);
+    expect(find.text('Recent Projects'), findsOneWidget);
+    expect(find.text('No projects yet'), findsOneWidget);
   });
 
   testWidgets('AudioClarificationDialog blocks destructive edits and returns chosen mode', (tester) async {
@@ -61,18 +59,22 @@ void main() {
     expect(chosen, equals(AudioActionMode.keepDialogueReplaceBgm));
   });
 
-  testWidgets('MultiTrackTimelineView renders Roman Script cues and locked dialogue track', (tester) async {
+  testWidgets('MultiTrackTimelineView renders 7 tracks, Roman Script cues, effects lane, and locked dialogue track', (tester) async {
     String? selectedId;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SizedBox(
-            height: 360,
+            height: 400,
             child: MultiTrackTimelineView(
               tracks: const [
-                TimelineTrack(id: 't1', projectId: 'p1', type: TrackType.video, label: 'Video', orderIndex: 0),
-                TimelineTrack(id: 't2', projectId: 'p1', type: TrackType.originalAudio, label: 'Dialogue', orderIndex: 1, isLocked: true),
-                TimelineTrack(id: 't3', projectId: 'p1', type: TrackType.captions, label: 'Captions', orderIndex: 2),
+                TimelineTrack(id: 't1', projectId: 'p1', type: TrackType.video, label: 'Main Video', orderIndex: 0),
+                TimelineTrack(id: 't2', projectId: 'p1', type: TrackType.overlay, label: 'Overlay / B-Roll', orderIndex: 1),
+                TimelineTrack(id: 't3', projectId: 'p1', type: TrackType.originalAudio, label: 'Original Audio', orderIndex: 2, isLocked: true),
+                TimelineTrack(id: 't4', projectId: 'p1', type: TrackType.music, label: 'Music / BGM', orderIndex: 3),
+                TimelineTrack(id: 't5', projectId: 'p1', type: TrackType.sfx, label: 'SFX', orderIndex: 4),
+                TimelineTrack(id: 't6', projectId: 'p1', type: TrackType.captions, label: 'Captions', orderIndex: 5),
+                TimelineTrack(id: 't7', projectId: 'p1', type: TrackType.effects, label: 'Effects / LUT', orderIndex: 6),
               ],
               clips: const [
                 TimelineClip(
@@ -85,6 +87,7 @@ void main() {
                   sourceStartMs: 0,
                   sourceEndMs: 4000,
                   isDialogueProtected: true,
+                  colorGrade: ColorGradeSpec(presetId: 'warm_cinema'),
                   waveformPeaks: [0.2, 0.7, 0.5, 0.9, 0.4],
                 ),
               ],
@@ -119,7 +122,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('7 Tracks • 1 Clips'), findsOneWidget);
     expect(find.text('Intro.mp4'), findsOneWidget);
+    expect(find.text('LUT: warm_cinema'), findsOneWidget);
     expect(find.text('Namaskaram andariki'), findsOneWidget);
     expect(find.text('1 beats'), findsOneWidget);
 

@@ -366,10 +366,15 @@ class MultiTrackTimelineView extends StatelessWidget {
       );
     }
 
-    // Mirror original dialogue track visually from video clips that retain dialogue!
+    // Mirror original dialogue track visually from video clips that retain dialogue,
+    // and mirror Effects / LUT track from video clips that have grading or effects!
     final laneClips = track.type == TrackType.originalAudio
         ? clips.where((c) => c.isDialogueProtected || c.volume > 0).toList()
-        : clips.where((c) => c.trackId == track.id).toList();
+        : track.type == TrackType.effects
+            ? clips
+                .where((c) => c.colorGrade.presetId != 'none' || c.effects.isNotEmpty)
+                .toList()
+            : clips.where((c) => c.trackId == track.id).toList();
 
     return Container(
       height: _trackHeight,
@@ -451,7 +456,11 @@ class MultiTrackTimelineView extends StatelessWidget {
                             child: Text(
                               track.type == TrackType.originalAudio
                                   ? 'Dialogue • ${(clip.volume * 100).round()}%'
-                                  : clip.label,
+                                  : track.type == TrackType.effects
+                                      ? (clip.colorGrade.presetId != 'none'
+                                          ? 'LUT: ${clip.colorGrade.presetId}'
+                                          : clip.effects.join(', '))
+                                      : clip.label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

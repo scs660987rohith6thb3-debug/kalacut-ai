@@ -2,9 +2,10 @@
 
 **Official Product Name:** Steeve Flashedits  
 **Developer:** Developed By Steeve Rohith  
-**Version:** `2.0.0+2` • Android First • iOS Ready • **100% Free at Launch (Zero Subscriptions)**
+**Tagline:** *Create Without Limits. Edit Anywhere.*  
+**Version:** `2.1.0+3` • Android First • iOS Ready • **100% Free at Launch (Zero Subscriptions)**
 
-Built with **Flutter 3.50 / Dart 3.14**, **Riverpod 3**, **SQLite (`sqflite` v2 non-destructive schema)**, **FFmpeg 9.1 Full GPL (`ffmpeg_kit_flutter_new`)**, **Silero VAD ONNX (`sherpa_onnx`)**, **Whisper.cpp (`whisper_ggml_plus`)**, and **on-device ML Kit Face & Expression Tracking**.
+Built with **Flutter 3.50 / Dart 3.14**, **Riverpod 3**, **SQLite (`sqflite` v3 non-destructive schema)**, **FFmpeg 9.1 Full GPL (`ffmpeg_kit_flutter_new`)**, **Silero VAD ONNX (`sherpa_onnx`)**, **Whisper.cpp (`whisper_ggml_plus`)**, and **on-device ML Kit Face & Expression Tracking**.
 
 ## Key Features
 
@@ -44,11 +45,13 @@ Built with **Flutter 3.50 / Dart 3.14**, **Riverpod 3**, **SQLite (`sqflite` v2 
    - Enforces per-video rules (e.g., *"Video 1: Preserve original audio. Video 2: Keep original dialogue but replace background music."*) and blocks ambiguous/destructive edits with a mandatory clarification modal.
    - Separate audio tracks, volume, fade-in/fade-out, `afftdn` noise reduction, and BGM mixing.
 
-5. **Professional Multi-Track Editor & AI Director**
-   - Aspects: **9:16**, **16:9**, **1:1**, **4:5**, **21:9**.
-   - Resolutions: **720p**, **1080p Full HD**, **4K UHD** at **24 / 30 / 60 fps**.
-   - Async FFmpeg export with **live `%` progress**, **cancellation**, partial-file cleanup, **crash recovery**, **no watermark by default** (opt-in attribution only), and RAM profiles (`4GB`, `6GB`, `8GB+`).
-   - AI Director + content-grounded Two-Hook Engine (Hook 1 Scroll Stopper + Hook 2 Curiosity Bridge) + undo/redo.
+5. **Phase 2 Studio Workflow & Multi-Track Editor**
+   - **Project Hub** ([`project_hub_screen.dart`](lib/presentation/screens/project_hub_screen.dart)): Search, sort, thumbnails, duration, Resume Editing, rename & delete, default name `Untitled Project`.
+   - **New Project Workflow** ([`new_project_screen.dart`](lib/presentation/screens/new_project_screen.dart)): Multi-video import preserving exact manual order (`01 → 02 → 03...`), free-text concept instructions, optional reference video/images.
+   - **Honest 8-Stage AI Director Analysis** ([`ai_analysis_screen.dart`](lib/presentation/screens/ai_analysis_screen.dart)): Real measurable progress only, active clip reporting, safe cancel & retry.
+   - **Required Editing Plan Approval Gate** ([`editing_plan_screen.dart`](lib/presentation/screens/editing_plan_screen.dart)): `Approve & Start Editing`, `Edit Instructions`, and `Reanalyze` before building the timeline.
+   - **Editable 7-Track Timeline** ([`timeline_panel.dart`](lib/presentation/widgets/timeline_panel.dart)): Main Video, Overlay/B-Roll, Original Audio (locked), Music/BGM, SFX, Captions, and Effects/LUT — with split, trim, move, reorder, transitions, color grading, undo/redo, and save.
+   - **Export Controls** ([`export_screen.dart`](lib/presentation/screens/export_screen.dart)): Aspects **9:16**, **16:9**, **1:1**, **4:5**, **21:9**; **720p**, **1080p**, **4K** at **24 / 30 / 60 fps**; bitrate presets & slider with **estimated output size**, honest hardware-encoder fallback, live `%` progress, cancellation, crash recovery, **no watermark by default**, and RAM profiles (`4GB`, `6GB`, `8GB+`).
 
 6. **Offline-First AI Model Manager**
    - Bundled `silero_vad.onnx` (2.2 MB, SHA-256 verified), `NotoSansTelugu-Regular.ttf`, and 6 cinematic 3D `.cube` LUTs.
@@ -60,7 +63,7 @@ Built with **Flutter 3.50 / Dart 3.14**, **Riverpod 3**, **SQLite (`sqflite` v2 
 - [QA & Release Checklist](docs/QA_AND_RELEASE_CHECKLIST.md)
 
 ## Upgrade Safety
-- Existing Android `applicationId` (`com.kalacut.ai`) and SQLite filename (`kalacut_ai.db`) are **preserved** with non-destructive schema migration (`v1 → v2`) so Phase 1 installations keep all projects and edits intact.
+- Existing Android `applicationId` (`com.kalacut.ai`) and SQLite filename (`kalacut_ai.db`) are **preserved** with non-destructive schema migration (`v1 → v2 → v3`) so prior installations keep all projects and edits intact.
 
 ## Build & Verify
 

@@ -57,7 +57,12 @@ class AppDatabase {
         subtitle_style_json TEXT NOT NULL DEFAULT '{}',
         export_branding TEXT NOT NULL DEFAULT 'none',
         reference_asset_id TEXT,
-        thumbnail_path TEXT
+        thumbnail_path TEXT,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        clip_order_json TEXT NOT NULL DEFAULT '[]',
+        reference_media_json TEXT NOT NULL DEFAULT '[]',
+        editing_plan_json TEXT NOT NULL DEFAULT '',
+        plan_approved INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
@@ -269,6 +274,29 @@ class AppDatabase {
           value TEXT NOT NULL
         )
       ''');
+    }
+    if (oldVersion < 3) {
+      Future<void> safeAlter(String sql) async {
+        try {
+          await db.execute(sql);
+        } catch (_) {}
+      }
+
+      await safeAlter(
+        'ALTER TABLE projects ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0',
+      );
+      await safeAlter(
+        "ALTER TABLE projects ADD COLUMN clip_order_json TEXT NOT NULL DEFAULT '[]'",
+      );
+      await safeAlter(
+        "ALTER TABLE projects ADD COLUMN reference_media_json TEXT NOT NULL DEFAULT '[]'",
+      );
+      await safeAlter(
+        "ALTER TABLE projects ADD COLUMN editing_plan_json TEXT NOT NULL DEFAULT ''",
+      );
+      await safeAlter(
+        'ALTER TABLE projects ADD COLUMN plan_approved INTEGER NOT NULL DEFAULT 0',
+      );
     }
   }
 }

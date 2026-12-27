@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../state/editor_providers.dart';
-import 'home_screen.dart';
 import 'onboarding_screen.dart';
+import 'project_hub_screen.dart';
 
 /// Branded startup splash screen for Steeve Flashedits.
 /// Initializes offline assets, performs crash recovery on interrupted exports,
-/// cleans stale temporary caches, and routes to Onboarding or Home.
+/// cleans stale temporary caches, and routes to Onboarding or Project Hub.
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key, this.skipBootDelay = false});
 
@@ -46,18 +46,18 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
       final onboarded = (await repo.getSetting('onboarding_done')) == 'true';
       if (!widget.skipBootDelay) {
-        await Future<void>.delayed(const Duration(milliseconds: 650));
+        await Future<void>.delayed(const Duration(milliseconds: 600));
       }
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => onboarded ? const HomeScreen() : const OnboardingScreen(),
+          builder: (_) => onboarded ? const ProjectHubScreen() : const OnboardingScreen(),
         ),
       );
     } catch (_) {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
+        MaterialPageRoute(builder: (_) => const ProjectHubScreen()),
       );
     }
   }
@@ -75,27 +75,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
               children: [
                 const Spacer(),
                 Container(
-                  width: 82,
-                  height: 82,
+                  width: 72,
+                  height: 72,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppColors.amber, Color(0xFFFF6B00)],
-                    ),
-                    borderRadius: BorderRadius.circular(22),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.amber.withValues(alpha: 0.28),
-                        blurRadius: 28,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
+                    color: AppColors.amber,
+                    borderRadius: BorderRadius.circular(18),
                   ),
                   child: const Icon(
                     Icons.flash_on_rounded,
-                    size: 46,
-                    color: Colors.black,
+                    size: 40,
+                    color: Color(0xFF140D02),
                   ),
                 ),
                 const SizedBox(height: 22),

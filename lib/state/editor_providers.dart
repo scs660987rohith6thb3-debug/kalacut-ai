@@ -273,6 +273,13 @@ class ProjectsListController extends AsyncNotifier<List<EditorProject>> {
         label: 'Captions',
         orderIndex: 5,
       ),
+      TimelineTrack(
+        id: const Uuid().v4(),
+        projectId: projectId,
+        type: TrackType.effects,
+        label: 'Effects / LUT',
+        orderIndex: 6,
+      ),
     ];
     await repo.replaceTracks(projectId, tracks);
 
@@ -281,6 +288,23 @@ class ProjectsListController extends AsyncNotifier<List<EditorProject>> {
       state = AsyncData(list);
     }
     return project;
+  }
+
+  Future<void> renameProject(String id, String newTitle) async {
+    final repo = ref.read(projectRepositoryProvider);
+    final existing = await repo.getProject(id);
+    if (existing == null) return;
+    final clean = newTitle.trim().isEmpty
+        ? AppConstants.defaultProjectName
+        : newTitle.trim();
+    await repo.upsertProject(
+      existing.copyWith(
+        title: clean,
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+    if (!ref.mounted) return;
+    state = AsyncData(await repo.listProjects());
   }
 
   Future<void> deleteProject(String id) async {
@@ -568,11 +592,62 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
     await _repo.replaceClips(pId, state.clips);
     await _repo.replaceCaptions(pId, state.captions);
     await _repo.replaceHooks(pId, state.hooks);
-    final updatedProject = state.project!
-        .copyWith(updatedAtMs: DateTime.now().millisecondsSinceEpoch);
+    final updatedProject = state.project!.copyWith(
+      updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+      durationMs: state.totalDurationMs,
+    );
     await _repo.upsertProject(updatedProject);
     if (!ref.mounted) return;
     state = state.copyWith(project: updatedProject);
+    ref.invalidate(projectsListProvider);
+  }
+
+  Future<void> saveNow() => _persistTimeline();
+
+  /// Moves the currently selected video clip earlier (-1) or later (+1) in the EDL sequence.
+  Future<void> moveSelectedClipOrder(int delta) async {
+    final selected = state.selectedClip;
+    final videoTrack = state.trackByType(TrackType.video);
+    if (selected == null || videoTrack == null || selected.trackId != videoTrack.id) {
+      return;
+    }
+    final ordered = state.videoClips;
+    final idx = ordered.indexWhere((c) => c.id == selected.id);
+    if (idx < 0) return;
+    final target = (idx + delta).clamp(0, ordered.length - 1);
+    if (target == idx) return;
+
+    _pushUndoSnapshot();
+    final list = [...ordered];
+    final moved = list.removeAt(idx);
+    list.insert(target, moved);
+
+    int cursor = 0;
+    final rebuilt = <TimelineClip>[];
+    for (final c in list) {
+      final placed = c.copyWith(timelineStartMs: cursor);
+      rebuilt.add(placed);
+      cursor = placed.timelineEndMs;
+    }
+    final others = state.clips.where((c) => c.trackId != videoTrack.id).toList();
+    state = state.copyWith(clips: [...rebuilt, ...others]);
+    await _persistTimeline();
+  }
+
+  /// Nudges selected clip position along the timeline (non-destructive EDL shift).
+  Future<void> nudgeSelectedClipMs(int deltaMs) async {
+    final selected = state.selectedClip;
+    if (selected == null || deltaMs == 0) return;
+    _pushUndoSnapshot();
+    final nextStart = math.max(0, selected.timelineStartMs + deltaMs);
+    final updated = selected.copyWith(timelineStartMs: nextStart);
+    state = state.copyWith(
+      clips: [
+        for (final c in state.clips)
+          if (c.id == updated.id) updated else c,
+      ],
+    );
+    await _persistTimeline();
   }
 
   // --- Project settings ---
@@ -1354,6 +1429,7 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
 
   Future<ExportJobRecord?> exportVideo({
     required bool useHardwareAcceleration,
+    String? videoBitrate,
     required void Function(double progress, String status) onProgress,
     required void Function(String log) onLog,
   }) async {
@@ -1433,6 +1509,7 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
       lutFilesByAssetName: bundled.lutPaths,
       fontsDir: bundled.fontsDir,
       useHardwareAcceleration: useHardwareAcceleration,
+      videoBitrate: videoBitrate,
       x264Preset: ramProfile.x264Preset,
       exportBranding: proj.exportBranding,
     );

@@ -4,13 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:uuid/uuid.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/timecode.dart';
 import '../../domain/models/timeline_models.dart';
 import '../../domain/services/multilingual_registry.dart';
 import '../../state/editor_providers.dart';
+import '../widgets/caption_editor_dialog.dart';
 import 'models_settings_screen.dart';
 
 class CaptionsScreen extends ConsumerStatefulWidget {
@@ -441,120 +441,18 @@ class _CaptionsScreenState extends ConsumerState<CaptionsScreen> {
 
   Future<void> _showCueEditorDialog(BuildContext context, CaptionCue? existing) async {
     final editor = ref.read(activeEditorProvider);
-    final origCtrl = TextEditingController(text: existing?.text ?? '');
-    final roCtrl = TextEditingController(text: existing?.romanTeluguText ?? '');
-    final enCtrl = TextEditingController(text: existing?.englishTranslation ?? '');
-    final startCtrl = TextEditingController(text: '${existing?.startMs ?? editor.playheadMs}');
-    final endCtrl = TextEditingController(
-      text: '${existing?.endMs ?? (editor.playheadMs + 2800)}',
-    );
-    final romanizer = ref.read(universalRomanizerProvider);
-    final teluguEngine = ref.read(teluguEngineProvider);
-    String? limitNote;
-
+    final project = editor.project;
+    if (project == null) return;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AlertDialog(
-          backgroundColor: AppColors.surfaceElevated,
-          title: Text(existing == null ? 'Add Subtitle Cue' : 'Edit Subtitle Cue'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: origCtrl,
-                  maxLines: 2,
-                  style: const TextStyle(fontFamilyFallback: [AppConstants.teluguFontFamily]),
-                  decoration: const InputDecoration(
-                    labelText: 'Original Script Text',
-                    hintText: 'Any language: తెలుగు, हिन्दी, தமிழ், 日本語, العربية, English…',
-                  ),
-                  onChanged: (val) {
-                    final r = romanizer.romanize(val);
-                    roCtrl.text = r.text;
-                    setModalState(() => limitNote = r.limitationNote);
-                  },
-                ),
-                if (limitNote != null) ...[
-                  const SizedBox(height: 4),
-                  Text(limitNote!, style: const TextStyle(fontSize: 10, color: AppColors.amber)),
-                ],
-                const SizedBox(height: 10),
-                TextField(
-                  controller: roCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Roman Script (Transliteration)',
-                    hintText: 'Auto-transliterated pronunciation in Latin letters',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: enCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'English Translation (Separate)',
-                    hintText: 'Optional English meaning',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: startCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Start (ms)'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: endCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'End (ms)'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () async {
-                final text = origCtrl.text.trim();
-                if (text.isEmpty) return;
-                final insight = teluguEngine.analyzeDialogueLine(text);
-                final sMs = int.tryParse(startCtrl.text) ?? 0;
-                final eMs = int.tryParse(endCtrl.text) ?? (sMs + 2500);
-                final cue = CaptionCue(
-                  id: existing?.id ?? const Uuid().v4(),
-                  projectId: editor.project!.id,
-                  mediaAssetId: existing?.mediaAssetId ??
-                      (editor.assets.isNotEmpty ? editor.assets.first.id : ''),
-                  startMs: sMs,
-                  endMs: eMs > sMs ? eMs : sMs + 1000,
-                  text: text,
-                  romanTeluguText: roCtrl.text.trim().isNotEmpty
-                      ? roCtrl.text.trim()
-                      : insight.romanTelugu,
-                  englishTranslation: enCtrl.text.trim(),
-                  languageCode: _selectedLang,
-                  emotion: insight.emotion,
-                  importanceScore: insight.importanceScore,
-                  isHookCandidate: insight.isHookCandidate,
-                );
-                await ref.read(activeEditorProvider.notifier).addOrUpdateCaption(cue);
-                if (ctx.mounted) Navigator.of(ctx).pop();
-              },
-              child: const Text('Save Cue'),
-            ),
-          ],
-        ),
+      builder: (_) => CaptionEditorDialog(
+        projectId: project.id,
+        defaultMediaAssetId: editor.assets.isNotEmpty ? editor.assets.first.id : '',
+        initialStyle: project.subtitleStyle,
+        displayMode: project.captionMode,
+        existing: existing,
+        initialLanguage: _selectedLang,
+        initialStartMs: editor.playheadMs,
       ),
     );
   }
