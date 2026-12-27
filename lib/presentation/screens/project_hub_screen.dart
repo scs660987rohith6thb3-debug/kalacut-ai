@@ -8,6 +8,7 @@ import '../../core/utils/timecode.dart';
 import '../../domain/models/timeline_models.dart';
 import '../../state/editor_providers.dart';
 import '../../state/project_workflow_provider.dart';
+import '../components/studio_components.dart';
 import 'about_settings_screen.dart';
 import 'editor_screen.dart';
 import 'models_settings_screen.dart';
@@ -15,8 +16,9 @@ import 'new_project_screen.dart';
 
 enum _ProjectSort { lastModified, name, duration }
 
-/// Phase 2 Project Hub — restrained, minimal dark studio home screen for Steeve Flashedits.
-/// English-first interface with search, sorting, thumbnails, Resume Editing, rename & delete.
+/// Professional Project Library home screen for Steeve Flashedits.
+/// Adaptive list/grid layout, restrained charcoal palette, single clear New Project action,
+/// tabular metadata, zero promotional dashboard cards.
 class ProjectHubScreen extends ConsumerStatefulWidget {
   const ProjectHubScreen({super.key});
 
@@ -88,8 +90,8 @@ class _ProjectHubScreenState extends ConsumerState<ProjectHubScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Project?'),
         content: Text(
-          'Remove "${project.title}" from your local project library? Your original source video files on device will NOT be deleted.',
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          'Remove "${project.title}" from your local library? Original video files on your device will not be deleted.',
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
         ),
         actions: [
           TextButton(
@@ -134,41 +136,33 @@ class _ProjectHubScreenState extends ConsumerState<ProjectHubScreen> {
     final projectsAsync = ref.watch(projectsListProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: AppColors.amber,
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: const Icon(Icons.flash_on_rounded, color: Color(0xFF140D02), size: 19),
-            ),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Text(
-                AppConstants.appName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
+      appBar: AppTopBar(
+        title: AppConstants.appName,
         actions: [
           IconButton(
-            tooltip: 'AI Models',
-            icon: const Icon(Icons.memory_rounded, size: 21),
+            tooltip: 'AI Engine & Capabilities',
+            icon: const Icon(Icons.memory_rounded, size: 19),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const ModelsSettingsScreen()),
             ),
           ),
           IconButton(
-            tooltip: 'Settings & About',
-            icon: const Icon(Icons.settings_outlined, size: 21),
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined, size: 19),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const AboutSettingsScreen()),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 10, left: 2),
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                minimumSize: Size.zero,
+              ),
+              onPressed: _startNewProject,
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: const Text('New Project', style: TextStyle(fontSize: 12)),
             ),
           ),
         ],
@@ -176,226 +170,193 @@ class _ProjectHubScreenState extends ConsumerState<ProjectHubScreen> {
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-              children: [
-                // Minimal studio header + primary Create New Project action
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        AppConstants.appTagline,
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Multi-track video editing, offline AI Director, dialogue protection, and multilingual captions in one workspace.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          ElevatedButton.icon(
-                            onPressed: _startNewProject,
-                            icon: const Icon(Icons.add_rounded, size: 19),
-                            label: const Text('New Project'),
-                          ),
-                          const SizedBox(width: 10),
-                          OutlinedButton.icon(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const ModelsSettingsScreen(),
-                              ),
-                            ),
-                            icon: const Icon(Icons.offline_bolt_outlined, size: 17),
-                            label: const Text('Offline Models'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 22),
-
-                // Recent Projects header + sort control
-                Row(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 680;
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                   children: [
-                    const Text(
-                      'Recent Projects',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const Spacer(),
-                    PopupMenuButton<_ProjectSort>(
-                      tooltip: 'Sort projects',
-                      initialValue: _sort,
-                      color: AppColors.surfaceElevated,
-                      onSelected: (v) => setState(() => _sort = v),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: _ProjectSort.lastModified,
-                          child: Text('Last Modified'),
+                    Row(
+                      children: [
+                        const Text(
+                          'Recent Projects',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
-                        PopupMenuItem(
-                          value: _ProjectSort.name,
-                          child: Text('Name (A–Z)'),
-                        ),
-                        PopupMenuItem(
-                          value: _ProjectSort.duration,
-                          child: Text('Duration'),
-                        ),
-                      ],
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.sort_rounded, size: 16, color: AppColors.textSecondary),
-                            const SizedBox(width: 4),
-                            Text(
-                              switch (_sort) {
-                                _ProjectSort.lastModified => 'Recent',
-                                _ProjectSort.name => 'Name',
-                                _ProjectSort.duration => 'Duration',
-                              },
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        const Spacer(),
+                        PopupMenuButton<_ProjectSort>(
+                          tooltip: 'Sort projects',
+                          initialValue: _sort,
+                          color: AppColors.surfaceElevated,
+                          onSelected: (v) => setState(() => _sort = v),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: _ProjectSort.lastModified,
+                              child: Text('Last Modified'),
+                            ),
+                            PopupMenuItem(
+                              value: _ProjectSort.name,
+                              child: Text('Name (A–Z)'),
+                            ),
+                            PopupMenuItem(
+                              value: _ProjectSort.duration,
+                              child: Text('Duration'),
                             ),
                           ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-
-                // Search bar (shown when projects exist or query active)
-                projectsAsync.maybeWhen(
-                  data: (list) => list.isNotEmpty || _query.isNotEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: TextField(
-                            controller: _searchCtrl,
-                            onChanged: (v) => setState(() => _query = v),
-                            decoration: InputDecoration(
-                              hintText: 'Search projects…',
-                              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.textMuted),
-                              suffixIcon: _query.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(Icons.close_rounded, size: 16),
-                                      onPressed: () {
-                                        _searchCtrl.clear();
-                                        setState(() => _query = '');
-                                      },
-                                    )
-                                  : null,
-                              isDense: true,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.sort_rounded, size: 15, color: AppColors.textSecondary),
+                                const SizedBox(width: 4),
+                                Text(
+                                  switch (_sort) {
+                                    _ProjectSort.lastModified => 'Recent',
+                                    _ProjectSort.name => 'Name',
+                                    _ProjectSort.duration => 'Duration',
+                                  },
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        )
-                      : const SizedBox.shrink(),
-                  orElse: () => const SizedBox.shrink(),
-                ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
 
-                projectsAsync.when(
-                  loading: () => const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 48),
-                    child: Center(child: CircularProgressIndicator(color: AppColors.amber)),
-                  ),
-                  error: (err, _) => Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.rose.withValues(alpha: 0.5)),
+                    projectsAsync.maybeWhen(
+                      data: (list) => list.isNotEmpty || _query.isNotEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: TextField(
+                                controller: _searchCtrl,
+                                onChanged: (v) => setState(() => _query = v),
+                                style: const TextStyle(fontSize: 12.5),
+                                decoration: InputDecoration(
+                                  hintText: 'Filter projects…',
+                                  prefixIcon: const Icon(Icons.search_rounded, size: 17, color: AppColors.textMuted),
+                                  suffixIcon: _query.isNotEmpty
+                                      ? IconButton(
+                                          icon: const Icon(Icons.close_rounded, size: 16),
+                                          onPressed: () {
+                                            _searchCtrl.clear();
+                                            setState(() => _query = '');
+                                          },
+                                        )
+                                      : null,
+                                  isDense: true,
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                      orElse: () => const SizedBox.shrink(),
                     ),
-                    child: Text(
-                      'Could not load projects: $err',
-                      style: const TextStyle(color: AppColors.rose, fontSize: 12.5),
-                    ),
-                  ),
-                  data: (projects) {
-                    final visible = _filterAndSort(projects);
-                    if (projects.isEmpty) {
-                      return _EmptyProjectsView(onCreate: _startNewProject);
-                    }
-                    if (visible.isEmpty) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 36),
+
+                    projectsAsync.when(
+                      loading: () => const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 48),
                         child: Center(
-                          child: Text(
-                            'No projects match "$_query".',
-                            style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.amber,
                           ),
                         ),
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (final p in visible) ...[
-                          _ProjectCard(
-                            project: p,
-                            onResume: () => _resumeProject(p),
-                            onRename: () => _showRenameDialog(p),
-                            onDelete: () => _confirmDelete(p),
-                          ),
-                          const SizedBox(height: 10),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ],
+                      ),
+                      error: (err, _) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          'Unable to load project library: $err',
+                          style: const TextStyle(color: AppColors.rose, fontSize: 12.5),
+                        ),
+                      ),
+                      data: (projects) {
+                        final visible = _filterAndSort(projects);
+                        if (projects.isEmpty) {
+                          return _EmptyLibraryState(onCreate: _startNewProject);
+                        }
+                        if (visible.isEmpty) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 32),
+                            child: Center(
+                              child: Text(
+                                'No projects match "$_query".',
+                                style: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+                              ),
+                            ),
+                          );
+                        }
+                        if (isWide) {
+                          return GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 8,
+                              crossAxisSpacing: 8,
+                              childAspectRatio: 3.1,
+                            ),
+                            itemCount: visible.length,
+                            itemBuilder: (_, i) {
+                              final p = visible[i];
+                              return _ProjectRow(
+                                project: p,
+                                onResume: () => _resumeProject(p),
+                                onRename: () => _showRenameDialog(p),
+                                onDelete: () => _confirmDelete(p),
+                              );
+                            },
+                          );
+                        }
+                        return Column(
+                          children: [
+                            for (final p in visible) ...[
+                              _ProjectRow(
+                                project: p,
+                                onResume: () => _resumeProject(p),
+                                onRename: () => _showRenameDialog(p),
+                                onDelete: () => _confirmDelete(p),
+                              ),
+                              const SizedBox(height: 6),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                );
+              },
             ),
           ),
 
-          // Quiet studio footer with exact required attribution
+          // Quiet studio status footer (zero overflow at compact 360px widths)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: const BoxDecoration(
               color: AppColors.surface,
               border: Border(top: BorderSide(color: AppColors.border)),
             ),
-            child: const Row(
+            child: const Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 2,
               children: [
                 Text(
                   AppConstants.developerAttribution,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w500),
                 ),
-                Spacer(),
                 Text(
-                  'v${AppConstants.appVersion} • Offline-First',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textMuted,
-                  ),
+                  '${AppConstants.appTagline} • v${AppConstants.appVersion}',
+                  style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                 ),
               ],
             ),
@@ -406,43 +367,39 @@ class _ProjectHubScreenState extends ConsumerState<ProjectHubScreen> {
   }
 }
 
-class _EmptyProjectsView extends StatelessWidget {
-  const _EmptyProjectsView({required this.onCreate});
-
+class _EmptyLibraryState extends StatelessWidget {
+  const _EmptyLibraryState({required this.onCreate});
   final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
         children: [
-          const Icon(Icons.movie_outlined, size: 42, color: AppColors.textMuted),
-          const SizedBox(height: 14),
+          const Icon(Icons.movie_outlined, size: 32, color: AppColors.textMuted),
+          const SizedBox(height: 10),
           const Text(
             'No projects yet',
-            style: TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           const Text(
-            'Import your clips in order, describe your editing concept, review the AI Director plan, and edit every track.',
+            'Create a project to import clips, describe your edit, and work on the multitrack timeline.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           OutlinedButton.icon(
             onPressed: onCreate,
-            icon: const Icon(Icons.add_rounded, size: 17),
-            label: const Text('Create Your First Project'),
+            icon: const Icon(Icons.add_rounded, size: 16),
+            label: const Text('New Project'),
           ),
         ],
       ),
@@ -450,8 +407,8 @@ class _EmptyProjectsView extends StatelessWidget {
   }
 }
 
-class _ProjectCard extends StatelessWidget {
-  const _ProjectCard({
+class _ProjectRow extends StatelessWidget {
+  const _ProjectRow({
     required this.project,
     required this.onResume,
     required this.onRename,
@@ -472,23 +429,22 @@ class _ProjectCard extends StatelessWidget {
         File(project.thumbnailPath!).existsSync();
 
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
       onTap: onResume,
       child: Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: AppColors.surfaceElevated,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
           border: Border.all(color: AppColors.border),
         ),
         child: Row(
           children: [
-            // Thumbnail
             ClipRRect(
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(4),
               child: Container(
-                width: 82,
-                height: 58,
+                width: 72,
+                height: 48,
                 color: AppColors.surfaceHigh,
                 child: hasThumb
                     ? Image.file(
@@ -496,71 +452,64 @@ class _ProjectCard extends StatelessWidget {
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const Icon(
                           Icons.videocam_outlined,
+                          size: 18,
                           color: AppColors.textMuted,
                         ),
                       )
                     : const Icon(
                         Icons.videocam_outlined,
+                        size: 18,
                         color: AppColors.textMuted,
-                        size: 24,
                       ),
               ),
             ),
-            const SizedBox(width: 12),
-            // Metadata
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     project.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${project.aspectRatio.id}  •  ${Timecode.formatShort(project.durationMs)}  •  ${project.resolution.shortSide}p',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: AppColors.amber,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    modified,
+                    '${project.aspectRatio.id}  •  ${project.resolution.shortSide}p ${project.fps}fps  •  ${Timecode.formatShort(project.durationMs)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 11,
-                      color: AppColors.textMuted,
+                      color: AppColors.textSecondary,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    modified,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                   ),
                 ],
               ),
             ),
-            // Actions
-            TextButton(
-              onPressed: onResume,
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.textPrimary,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-              ),
-              child: const Text('Resume'),
-            ),
             PopupMenuButton<String>(
               color: AppColors.surfaceElevated,
-              icon: const Icon(Icons.more_vert_rounded, size: 19, color: AppColors.textSecondary),
+              icon: const Icon(Icons.more_vert_rounded, size: 18, color: AppColors.textSecondary),
               onSelected: (v) {
+                if (v == 'open') onResume();
                 if (v == 'rename') onRename();
                 if (v == 'delete') onDelete();
               },
               itemBuilder: (_) => const [
+                PopupMenuItem(value: 'open', child: Text('Open')),
                 PopupMenuItem(value: 'rename', child: Text('Rename')),
                 PopupMenuItem(
                   value: 'delete',

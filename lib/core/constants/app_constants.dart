@@ -202,33 +202,32 @@ class AppConstants {
   static const String developerAttribution = 'Developed By Steeve Rohith';
   static const String appTagline = 'Create Without Limits. Edit Anywhere.';
   static const String defaultProjectName = 'Untitled Project';
-  static const String appVersion = '2.1.0';
+  static const String appVersion = '3.0.0';
   static const String defaultUiLanguage = 'en';
   static const String defaultSpokenLanguage = 'auto';
 
   // Preserved storage identifier so upgrades keep all existing user projects!
   static const String dbName = 'kalacut_ai.db';
-  static const int dbVersion = 3;
+  static const int dbVersion = 4;
 
   // Preserved Android applicationId for safe upgrade continuity
   static const String androidApplicationId = 'com.kalacut.ai';
 
-  // Bundled offline asset paths
+  // Bundled offline asset paths (verified at build time by tool/verify_bundled_assets.dart)
   static const String sileroVadAssetPath = 'assets/models/silero_vad.onnx';
   static const String sileroVadSha256 =
       'f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31';
+  static const String whisperTinyQ5AssetPath = 'assets/models/ggml-tiny-q5_1.bin';
+  static const String whisperTinyQ5FileName = 'ggml-tiny-q5_1.bin';
+  static const String whisperTinyQ5Sha256 =
+      '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7';
   static const String teluguFontAssetPath = 'assets/fonts/NotoSansTelugu-Regular.ttf';
   static const String teluguFontFamily = 'NotoSansTelugu';
 
-  // Supported offline Whisper.cpp GGML models (optional one-time user download or local import)
-  static const String whisperTinyUrl =
-      'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin';
-  static const String whisperBaseUrl =
-      'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin';
-  static const String whisperSmallUrl =
-      'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin';
-  static const String whisperMediumUrl =
-      'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.bin';
+  // Optional higher-tier quantized model filenames for install-time asset packs / device provisioning.
+  // Core offline transcription never depends on external network downloads.
+  static const String whisperBaseQ5FileName = 'ggml-base-q5_1.bin';
+  static const String whisperSmallQ5FileName = 'ggml-small-q5_1.bin';
 
   static const int defaultSampleRate = 16000;
   static const int defaultVideoFps = 30;

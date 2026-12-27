@@ -62,7 +62,9 @@ class AppDatabase {
         clip_order_json TEXT NOT NULL DEFAULT '[]',
         reference_media_json TEXT NOT NULL DEFAULT '[]',
         editing_plan_json TEXT NOT NULL DEFAULT '',
-        plan_approved INTEGER NOT NULL DEFAULT 0
+        plan_approved INTEGER NOT NULL DEFAULT 0,
+        brand_preset_id TEXT,
+        style_profile_id TEXT
       )
     ''');
 
@@ -150,6 +152,7 @@ class AppDatabase {
         importance_score REAL NOT NULL DEFAULT 0.5,
         emotion TEXT NOT NULL DEFAULT 'neutral',
         is_hook_candidate INTEGER NOT NULL DEFAULT 0,
+        words_json TEXT NOT NULL DEFAULT '[]',
         FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
       )
     ''');
@@ -230,6 +233,52 @@ class AppDatabase {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE style_profiles (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        source_file_name TEXT NOT NULL DEFAULT '',
+        created_at_ms INTEGER NOT NULL,
+        aspect_ratio_id TEXT NOT NULL DEFAULT '9:16',
+        width INTEGER NOT NULL DEFAULT 1080,
+        height INTEGER NOT NULL DEFAULT 1920,
+        fps REAL NOT NULL DEFAULT 30.0,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        scene_change_count INTEGER NOT NULL DEFAULT 0,
+        avg_shot_duration_ms INTEGER NOT NULL DEFAULT 2400,
+        cuts_per_minute REAL NOT NULL DEFAULT 25.0,
+        pacing_label TEXT NOT NULL DEFAULT 'balanced',
+        estimated_bpm REAL NOT NULL DEFAULT 118.0,
+        brightness REAL NOT NULL DEFAULT 0.0,
+        contrast REAL NOT NULL DEFAULT 1.0,
+        saturation REAL NOT NULL DEFAULT 1.0,
+        suggested_lut TEXT NOT NULL DEFAULT 'warm_cinema.cube',
+        transition_style TEXT NOT NULL DEFAULT 'crossfade',
+        caption_position TEXT NOT NULL DEFAULT 'bottom',
+        has_dialogue INTEGER NOT NULL DEFAULT 1,
+        has_background_music INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE brand_presets (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        primary_color_hex INTEGER NOT NULL DEFAULT 4292448827,
+        text_color_hex INTEGER NOT NULL DEFAULT 4294967295,
+        background_box_hex INTEGER NOT NULL DEFAULT 3087007744,
+        font_family TEXT NOT NULL DEFAULT 'Noto Sans Telugu',
+        caption_font_size INTEGER NOT NULL DEFAULT 54,
+        caption_position TEXT NOT NULL DEFAULT 'bottom',
+        caption_animation TEXT NOT NULL DEFAULT 'word_highlight',
+        show_background_box INTEGER NOT NULL DEFAULT 1,
+        logo_path TEXT,
+        default_aspect_ratio TEXT NOT NULL DEFAULT '9:16',
+        preferred_pacing TEXT NOT NULL DEFAULT 'balanced',
+        updated_at_ms INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+
     await db.execute('CREATE INDEX idx_assets_project ON media_assets(project_id)');
     await db.execute('CREATE INDEX idx_tracks_project ON tracks(project_id)');
     await db.execute('CREATE INDEX idx_clips_project ON clips(project_id)');
@@ -237,19 +286,19 @@ class AppDatabase {
     await db.execute('CREATE INDEX idx_exports_project ON export_jobs(project_id)');
   }
 
-  /// Safe non-destructive v1 -> v2 upgrade preserving all existing projects & data.
+  /// Safe non-destructive v1 -> v2 -> v3 -> v4 upgrades preserving all existing projects & data.
   static Future<void> upgradeSchema(
     Database db,
     int oldVersion,
     int newVersion,
   ) async {
-    if (oldVersion < 2) {
-      Future<void> safeAlter(String sql) async {
-        try {
-          await db.execute(sql);
-        } catch (_) {}
-      }
+    Future<void> safeAlter(String sql) async {
+      try {
+        await db.execute(sql);
+      } catch (_) {}
+    }
 
+    if (oldVersion < 2) {
       await safeAlter(
         "ALTER TABLE projects ADD COLUMN target_translation_language TEXT NOT NULL DEFAULT 'en'",
       );
@@ -276,12 +325,6 @@ class AppDatabase {
       ''');
     }
     if (oldVersion < 3) {
-      Future<void> safeAlter(String sql) async {
-        try {
-          await db.execute(sql);
-        } catch (_) {}
-      }
-
       await safeAlter(
         'ALTER TABLE projects ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0',
       );
@@ -297,6 +340,57 @@ class AppDatabase {
       await safeAlter(
         'ALTER TABLE projects ADD COLUMN plan_approved INTEGER NOT NULL DEFAULT 0',
       );
+    }
+    if (oldVersion < 4) {
+      await safeAlter('ALTER TABLE projects ADD COLUMN brand_preset_id TEXT');
+      await safeAlter('ALTER TABLE projects ADD COLUMN style_profile_id TEXT');
+      await safeAlter(
+        "ALTER TABLE captions ADD COLUMN words_json TEXT NOT NULL DEFAULT '[]'",
+      );
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS style_profiles (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          source_file_name TEXT NOT NULL DEFAULT '',
+          created_at_ms INTEGER NOT NULL,
+          aspect_ratio_id TEXT NOT NULL DEFAULT '9:16',
+          width INTEGER NOT NULL DEFAULT 1080,
+          height INTEGER NOT NULL DEFAULT 1920,
+          fps REAL NOT NULL DEFAULT 30.0,
+          duration_ms INTEGER NOT NULL DEFAULT 0,
+          scene_change_count INTEGER NOT NULL DEFAULT 0,
+          avg_shot_duration_ms INTEGER NOT NULL DEFAULT 2400,
+          cuts_per_minute REAL NOT NULL DEFAULT 25.0,
+          pacing_label TEXT NOT NULL DEFAULT 'balanced',
+          estimated_bpm REAL NOT NULL DEFAULT 118.0,
+          brightness REAL NOT NULL DEFAULT 0.0,
+          contrast REAL NOT NULL DEFAULT 1.0,
+          saturation REAL NOT NULL DEFAULT 1.0,
+          suggested_lut TEXT NOT NULL DEFAULT 'warm_cinema.cube',
+          transition_style TEXT NOT NULL DEFAULT 'crossfade',
+          caption_position TEXT NOT NULL DEFAULT 'bottom',
+          has_dialogue INTEGER NOT NULL DEFAULT 1,
+          has_background_music INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS brand_presets (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          primary_color_hex INTEGER NOT NULL DEFAULT 4292448827,
+          text_color_hex INTEGER NOT NULL DEFAULT 4294967295,
+          background_box_hex INTEGER NOT NULL DEFAULT 3087007744,
+          font_family TEXT NOT NULL DEFAULT 'Noto Sans Telugu',
+          caption_font_size INTEGER NOT NULL DEFAULT 54,
+          caption_position TEXT NOT NULL DEFAULT 'bottom',
+          caption_animation TEXT NOT NULL DEFAULT 'word_highlight',
+          show_background_box INTEGER NOT NULL DEFAULT 1,
+          logo_path TEXT,
+          default_aspect_ratio TEXT NOT NULL DEFAULT '9:16',
+          preferred_pacing TEXT NOT NULL DEFAULT 'balanced',
+          updated_at_ms INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
     }
   }
 }

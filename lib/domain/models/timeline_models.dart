@@ -508,6 +508,7 @@ class CaptionCue {
     this.importanceScore = 0.5,
     this.emotion = 'neutral',
     this.isHookCandidate = false,
+    this.wordsJson = '[]',
   });
 
   final String id;
@@ -525,6 +526,7 @@ class CaptionCue {
   final double importanceScore;
   final String emotion;
   final bool isHookCandidate;
+  final String wordsJson;
 
   String get romanText => romanTeluguText;
 
@@ -563,6 +565,7 @@ class CaptionCue {
     double? importanceScore,
     String? emotion,
     bool? isHookCandidate,
+    String? wordsJson,
   }) =>
       CaptionCue(
         id: id,
@@ -580,6 +583,7 @@ class CaptionCue {
         importanceScore: importanceScore ?? this.importanceScore,
         emotion: emotion ?? this.emotion,
         isHookCandidate: isHookCandidate ?? this.isHookCandidate,
+        wordsJson: wordsJson ?? this.wordsJson,
       );
 
   Map<String, dynamic> toMap() => {
@@ -598,6 +602,7 @@ class CaptionCue {
         'importance_score': importanceScore,
         'emotion': emotion,
         'is_hook_candidate': isHookCandidate ? 1 : 0,
+        'words_json': wordsJson,
       };
 
   factory CaptionCue.fromMap(Map<String, dynamic> map) => CaptionCue(
@@ -616,6 +621,7 @@ class CaptionCue {
         importanceScore: (map['importance_score'] as num?)?.toDouble() ?? 0.5,
         emotion: map['emotion'] as String? ?? 'neutral',
         isHookCandidate: (map['is_hook_candidate'] as int? ?? 0) == 1,
+        wordsJson: map['words_json'] as String? ?? '[]',
       );
 }
 

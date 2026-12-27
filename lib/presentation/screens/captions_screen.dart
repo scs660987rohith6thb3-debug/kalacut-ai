@@ -11,7 +11,6 @@ import '../../domain/models/timeline_models.dart';
 import '../../domain/services/multilingual_registry.dart';
 import '../../state/editor_providers.dart';
 import '../widgets/caption_editor_dialog.dart';
-import 'models_settings_screen.dart';
 
 class CaptionsScreen extends ConsumerStatefulWidget {
   const CaptionsScreen({super.key});
@@ -145,16 +144,17 @@ class _CaptionsScreenState extends ConsumerState<CaptionsScreen> {
                 ),
                 const SizedBox(height: 8),
                 if (installedWhisper.isEmpty)
-                  SizedBox(
+                  Container(
                     width: double.infinity,
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.memory_rounded, size: 16, color: AppColors.amber),
-                      label: const Text('Install / Import Whisper.cpp Model (Offline)'),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const ModelsSettingsScreen()),
-                        );
-                      },
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Text(
+                      'On-device speech engine is initializing or unavailable. Check AI Engine & Capabilities in Settings.',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                     ),
                   )
                 else
@@ -170,15 +170,20 @@ class _CaptionsScreenState extends ConsumerState<CaptionsScreen> {
                       onPressed: editor.isBusy
                           ? null
                           : () async {
+                              final model = await ref
+                                  .read(modelAndAssetServiceProvider)
+                                  .resolveBestWhisperModel(ref.read(ramProfileProvider));
+                              if (model == null) return;
                               final res = await ctrl.runOfflineTranscription(
                                 language: _selectedLang,
-                                modelInfo: installedWhisper.first,
+                                modelInfo: model,
                                 translateToEnglish: _translateSpeechToEnglish,
                               );
+                              if (!mounted) return;
                               setState(() {
                                 if (res.success) {
                                   _statusMessage =
-                                      'Generated ${res.cues.length} cues via ${res.engineLabel}.'
+                                      'Generated ${res.cues.length} cues (${res.engineLabel}).'
                                       '${res.limitationNote != null ? "\nNote: ${res.limitationNote}" : ""}';
                                 } else {
                                   _statusMessage = res.errorMessage;

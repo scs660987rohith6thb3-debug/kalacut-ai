@@ -1,33 +1,75 @@
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 
-/// Restrained, minimal dark NLE studio palette inspired by DaVinci Resolve & Premiere Pro.
-/// Zero flashy gradients or glowing effects — optimized for long editing sessions & color accuracy.
+/// Restrained, human-designed dark NLE studio palette inspired by
+/// DaVinci Resolve, Adobe Premiere Pro, and LumaFusion.
+/// Deep charcoal tonal hierarchy (not pure black everywhere), one restrained amber accent,
+/// semantic status colors only, subtle 1px dividers, compact 6–8px corner radii.
 class AppColors {
   AppColors._();
 
-  static const Color bg = Color(0xFF0C0E12);
-  static const Color surface = Color(0xFF13161C);
-  static const Color surfaceElevated = Color(0xFF191D25);
-  static const Color surfaceHigh = Color(0xFF222732);
-  static const Color border = Color(0xFF282F3C);
-  static const Color borderStrong = Color(0xFF394254);
+  // Deep charcoal tonal layers
+  static const Color bg = Color(0xFF111317);
+  static const Color surface = Color(0xFF171A20);
+  static const Color surfaceElevated = Color(0xFF1E222A);
+  static const Color surfaceHigh = Color(0xFF262B35);
+  static const Color border = Color(0xFF2C323E);
+  static const Color borderStrong = Color(0xFF3A4252);
 
-  static const Color textPrimary = Color(0xFFEDEFF4);
-  static const Color textSecondary = Color(0xFF9EA8B8);
-  static const Color textMuted = Color(0xFF6B7587);
+  // Neutral typography
+  static const Color textPrimary = Color(0xFFECEEF2);
+  static const Color textSecondary = Color(0xFF9EA6B4);
+  static const Color textMuted = Color(0xFF6E7787);
 
-  // Restrained, purposeful editing accents
-  static const Color amber = Color(0xFFE89B2D); // Primary CTA, active playhead, selection
-  static const Color amberSoft = Color(0xFF2E2212);
-  static const Color cyan = Color(0xFF38BDF8); // Captions & speech waveforms
-  static const Color violet = Color(0xFFA78BFA); // AI Director & effects
-  static const Color emerald = Color(0xFF34D399); // Protected audio & saved state
-  static const Color rose = Color(0xFFF43F5E); // Destructive / mute / cancel
-  static const Color blue = Color(0xFF60A5FA); // Main video track
-  static const Color orange = Color(0xFFFB923C); // Overlay / B-roll track
-  static const Color teal = Color(0xFF2DD4BF); // Music / BGM track
-  static const Color pink = Color(0xFFF472B6); // SFX track
+  // Single restrained primary editing accent + semantic status colors only
+  static const Color amber = Color(0xFFD9923B); // Primary accent, playhead, active selection
+  static const Color amberSoft = Color(0xFF2A2218);
+  static const Color cyan = Color(0xFF4BA3C7); // Caption lane
+  static const Color violet = Color(0xFF8B82C4); // Adjustment / FX lane
+  static const Color emerald = Color(0xFF3FA37C); // Dialogue protection / Ready / Saved
+  static const Color rose = Color(0xFFD45B6E); // Error / Mute / Destructive
+  static const Color blue = Color(0xFF5A89C4); // Main video lane
+  static const Color orange = Color(0xFFC4824E); // Overlay / B-Roll lane
+  static const Color teal = Color(0xFF46A39B); // Music lane
+  static const Color pink = Color(0xFFBC7496); // SFX lane
+}
+
+class AppTypography {
+  AppTypography._();
+
+  static const TextStyle tabularTimecode = TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
+    color: AppColors.textPrimary,
+    fontFeatures: [FontFeature.tabularFigures()],
+    letterSpacing: 0.2,
+  );
+
+  static const TextStyle sectionHeader = TextStyle(
+    fontSize: 10.5,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.7,
+    color: AppColors.textMuted,
+  );
+
+  static const TextStyle panelTitle = TextStyle(
+    fontSize: 13.5,
+    fontWeight: FontWeight.w700,
+    color: AppColors.textPrimary,
+    letterSpacing: -0.1,
+  );
+}
+
+class AppSpacing {
+  AppSpacing._();
+
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 20;
+  static const double radiusSm = 6;
+  static const double radiusMd = 8;
 }
 
 class AppTheme {
@@ -36,9 +78,9 @@ class AppTheme {
   static ThemeData dark() {
     const scheme = ColorScheme.dark(
       primary: AppColors.amber,
-      onPrimary: Color(0xFF140D02),
+      onPrimary: Color(0xFF140D04),
       secondary: AppColors.cyan,
-      onSecondary: Color(0xFF031521),
+      onSecondary: Color(0xFF06161E),
       tertiary: AppColors.violet,
       surface: AppColors.surface,
       onSurface: AppColors.textPrimary,
@@ -58,9 +100,10 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
+        toolbarHeight: 48,
         titleTextStyle: TextStyle(
           color: AppColors.textPrimary,
-          fontSize: 16.5,
+          fontSize: 15,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.2,
           fontFamilyFallback: [AppConstants.teluguFontFamily],
@@ -71,7 +114,7 @@ class AppTheme {
         color: AppColors.surfaceElevated,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           side: const BorderSide(color: AppColors.border),
         ),
       ),
@@ -86,80 +129,88 @@ class AppTheme {
         side: const BorderSide(color: AppColors.border),
         labelStyle: const TextStyle(
           color: AppColors.textPrimary,
-          fontSize: 12,
+          fontSize: 11.5,
           fontWeight: FontWeight.w500,
           fontFamilyFallback: [AppConstants.teluguFontFamily],
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        ),
       ),
       sliderTheme: SliderThemeData(
         activeTrackColor: AppColors.amber,
         inactiveTrackColor: AppColors.surfaceHigh,
-        thumbColor: AppColors.amber,
+        thumbColor: AppColors.textPrimary,
         overlayColor: AppColors.amber.withValues(alpha: 0.14),
-        trackHeight: 2.5,
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.5),
+        trackHeight: 2.0,
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5.5),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.amber,
-          foregroundColor: const Color(0xFF140D02),
+          foregroundColor: const Color(0xFF140D04),
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.textPrimary,
           side: const BorderSide(color: AppColors.borderStrong),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.textSecondary,
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surface,
+        fillColor: AppColors.bg,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
           borderSide: const BorderSide(color: AppColors.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
           borderSide: const BorderSide(color: AppColors.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(9),
-          borderSide: const BorderSide(color: AppColors.amber, width: 1.4),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+          borderSide: const BorderSide(color: AppColors.amber, width: 1.2),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.surfaceHigh,
-        contentTextStyle: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        contentTextStyle: const TextStyle(color: AppColors.textPrimary, fontSize: 12.5),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        ),
         behavior: SnackBarBehavior.floating,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.surfaceElevated,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           side: const BorderSide(color: AppColors.borderStrong),
         ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
         ),
       ),
     );

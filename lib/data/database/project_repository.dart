@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 import '../../domain/models/analysis_and_director_models.dart';
 import '../../domain/models/editor_enums_and_specs.dart';
+import '../../domain/models/studio_models.dart';
 import '../../domain/models/timeline_models.dart';
 import 'app_database.dart';
 
@@ -322,5 +323,49 @@ class ProjectRepository {
       {'key': key, 'value': value},
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+  }
+
+  // --- Reusable Reference Style Profiles ---
+
+  Future<List<ReferenceStyleProfile>> listStyleProfiles() async {
+    final db = await _db;
+    final rows = await db.query('style_profiles', orderBy: 'created_at_ms DESC');
+    return rows.map(ReferenceStyleProfile.fromMap).toList();
+  }
+
+  Future<void> upsertStyleProfile(ReferenceStyleProfile profile) async {
+    final db = await _db;
+    await db.insert(
+      'style_profiles',
+      profile.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteStyleProfile(String id) async {
+    final db = await _db;
+    await db.delete('style_profiles', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // --- Reusable Brand Presets ---
+
+  Future<List<BrandPreset>> listBrandPresets() async {
+    final db = await _db;
+    final rows = await db.query('brand_presets', orderBy: 'updated_at_ms DESC');
+    return rows.map(BrandPreset.fromMap).toList();
+  }
+
+  Future<void> upsertBrandPreset(BrandPreset preset) async {
+    final db = await _db;
+    await db.insert(
+      'brand_presets',
+      preset.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteBrandPreset(String id) async {
+    final db = await _db;
+    await db.delete('brand_presets', where: 'id = ?', whereArgs: [id]);
   }
 }

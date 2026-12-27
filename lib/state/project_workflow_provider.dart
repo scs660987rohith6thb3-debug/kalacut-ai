@@ -582,13 +582,17 @@ class ProjectWorkflowController extends Notifier<ProjectWorkflowState> {
       // Stage 5: Detecting spoken languages (honest model status check)
       setStage(AnalysisStage.detectingLanguages,
           note: 'Spoken language mode: ${state.spokenLanguage.toUpperCase()} (independent of English UI).');
-      final installedModels =
-          await ref.read(modelAndAssetServiceProvider).listInstalledStatus();
-      final hasWhisper = installedModels
-          .any((m) => m.engine == 'whisper_ggml' && m.isInstalled);
-      if (!hasWhisper) {
+      final bestWhisper = await ref
+          .read(modelAndAssetServiceProvider)
+          .resolveBestWhisperModel(ramProfile);
+      final hasWhisper = bestWhisper != null && bestWhisper.isInstalled;
+      if (hasWhisper) {
         notes.add(
-          'Whisper.cpp multilingual weights not installed yet — audio energy & silence mapped; auto-captions can run once a model is added in AI Models.',
+          'On-device speech engine ready (${bestWhisper.teluguQuality}) — no download required.',
+        );
+      } else {
+        notes.add(
+          'On-device speech assets unavailable — audio energy & silence mapped locally.',
         );
       }
       completed.add(AnalysisStage.detectingLanguages);
@@ -705,8 +709,8 @@ class ProjectWorkflowController extends Notifier<ProjectWorkflowState> {
             ? 'Follows your explicit per-video audio rule'
             : 'Ready for optional background music & SFX tracks',
         captionSummary: hasWhisper
-            ? 'Language: ${state.spokenLanguage.toUpperCase()} • Editable (6 display modes)'
-            : 'Whisper model optional • Manual or post-download auto-captions',
+            ? 'Language: ${state.spokenLanguage.toUpperCase()} • Bundled offline engine'
+            : 'Manual caption editing ready • Check AI Engine status',
         colorGradeSummary: gradeName,
         aspectRatioId: state.aspectRatio.id,
         clipLabelsInOrder: [

@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import 'package:whisper_ggml_plus/whisper_ggml_plus.dart';
+import '../../domain/models/studio_models.dart';
 import '../../domain/models/timeline_models.dart';
 import '../../domain/services/telugu_intelligence.dart';
 import 'ffmpeg_service.dart';
@@ -72,9 +74,9 @@ class WhisperService {
       return const TranscriptionResult(
         success: false,
         cues: [],
-        engineLabel: 'whisper.cpp',
+        engineLabel: 'On-device Speech Engine',
         errorMessage:
-            'Whisper.cpp model weights are not installed yet. Open AI Models to import a local ggml-*.bin file or download one once for offline transcription.',
+            'On-device speech engine assets are unavailable. Restart the app to re-initialize bundled assets.',
       );
     }
 
@@ -90,8 +92,8 @@ class WhisperService {
           return const TranscriptionResult(
             success: false,
             cues: [],
-            engineLabel: 'whisper.cpp',
-            errorMessage: 'Failed to extract 16kHz mono WAV audio via FFmpeg.',
+            engineLabel: 'On-device Speech Engine',
+            errorMessage: 'Failed to prepare audio stream for transcription.',
           );
         }
         wavPath = extracted;
@@ -104,6 +106,7 @@ class WhisperService {
           language: language,
           isTranslate: translateToEnglish,
           isNoTimestamps: false,
+          splitOnWord: true,
           threads: threads.clamp(1, 8),
           vadMode: sileroVadModelPath != null
               ? WhisperVadMode.enabled
@@ -122,22 +125,28 @@ class WhisperService {
         if (text.isEmpty) continue;
         final insight = _telugu.analyzeDialogueLine(text);
         limitation ??= insight.romanizationLimitation;
+        final sMs = seg.fromTs.inMilliseconds;
+        final eMs = seg.toTs.inMilliseconds > sMs ? seg.toTs.inMilliseconds : sMs + 1500;
+        final words = CaptionWord.distributeFromSegment(
+          text: text,
+          startMs: sMs,
+          endMs: eMs,
+        );
         cues.add(
           CaptionCue(
             id: const Uuid().v4(),
             projectId: projectId,
             mediaAssetId: mediaAssetId,
-            startMs: seg.fromTs.inMilliseconds,
-            endMs: seg.toTs.inMilliseconds > seg.fromTs.inMilliseconds
-                ? seg.toTs.inMilliseconds
-                : seg.fromTs.inMilliseconds + 1500,
-            text: translateToEnglish ? text : text,
+            startMs: sMs,
+            endMs: eMs,
+            text: text,
             romanTeluguText: translateToEnglish ? '' : insight.romanTelugu,
             englishTranslation: translateToEnglish ? text : '',
             languageCode: translateToEnglish ? 'en' : language,
             importanceScore: insight.importanceScore,
             emotion: insight.emotion,
             isHookCandidate: insight.isHookCandidate,
+            wordsJson: jsonEncode(words.map((w) => w.toMap()).toList()),
           ),
         );
       }
@@ -146,6 +155,11 @@ class WhisperService {
         final raw = response.text.trim();
         final insight = _telugu.analyzeDialogueLine(raw);
         limitation ??= insight.romanizationLimitation;
+        final words = CaptionWord.distributeFromSegment(
+          text: raw,
+          startMs: 0,
+          endMs: 4000,
+        );
         cues.add(
           CaptionCue(
             id: const Uuid().v4(),
@@ -160,6 +174,7 @@ class WhisperService {
             importanceScore: insight.importanceScore,
             emotion: insight.emotion,
             isHookCandidate: insight.isHookCandidate,
+            wordsJson: jsonEncode(words.map((w) => w.toMap()).toList()),
           ),
         );
       }

@@ -3,9 +3,9 @@
 **Official Product Name:** Steeve Flashedits  
 **Developer:** Developed By Steeve Rohith  
 **Tagline:** *Create Without Limits. Edit Anywhere.*  
-**Version:** `2.1.0+3` • Android First • iOS Ready • **100% Free at Launch (Zero Subscriptions)**
+**Version:** `3.0.0+4` • Android First • iOS Ready • **100% Free at Launch (Zero Subscriptions)**
 
-Built with **Flutter 3.50 / Dart 3.14**, **Riverpod 3**, **SQLite (`sqflite` v3 non-destructive schema)**, **FFmpeg 9.1 Full GPL (`ffmpeg_kit_flutter_new`)**, **Silero VAD ONNX (`sherpa_onnx`)**, **Whisper.cpp (`whisper_ggml_plus`)**, and **on-device ML Kit Face & Expression Tracking**.
+Built with **Flutter 3.50 / Dart 3.14**, **Riverpod 3**, **SQLite (`sqflite` v4 non-destructive schema)**, **FFmpeg 9.1 Full GPL (`ffmpeg_kit_flutter_new`)**, **bundled Silero VAD ONNX (`sherpa_onnx`)**, **bundled quantized Whisper.cpp (`ggml-tiny-q5_1.bin`, `whisper_ggml_plus`)**, and **on-device ML Kit Face & Expression Tracking**.
 
 ## Key Features
 
@@ -53,9 +53,10 @@ Built with **Flutter 3.50 / Dart 3.14**, **Riverpod 3**, **SQLite (`sqflite` v3 
    - **Editable 7-Track Timeline** ([`timeline_panel.dart`](lib/presentation/widgets/timeline_panel.dart)): Main Video, Overlay/B-Roll, Original Audio (locked), Music/BGM, SFX, Captions, and Effects/LUT — with split, trim, move, reorder, transitions, color grading, undo/redo, and save.
    - **Export Controls** ([`export_screen.dart`](lib/presentation/screens/export_screen.dart)): Aspects **9:16**, **16:9**, **1:1**, **4:5**, **21:9**; **720p**, **1080p**, **4K** at **24 / 30 / 60 fps**; bitrate presets & slider with **estimated output size**, honest hardware-encoder fallback, live `%` progress, cancellation, crash recovery, **no watermark by default**, and RAM profiles (`4GB`, `6GB`, `8GB+`).
 
-6. **Offline-First AI Model Manager**
-   - Bundled `silero_vad.onnx` (2.2 MB, SHA-256 verified), `NotoSansTelugu-Regular.ttf`, and 6 cinematic 3D `.cube` LUTs.
-   - Local `.bin` model import, resumable HTTP `Range` downloads with automatic retries, SHA-256 verification, model deletion, and storage meter.
+6. **Bundled Offline-First AI Engine (Zero User Downloads)**
+   - **Pre-bundled & SHA-256 verified** at build time via `dart run tool/verify_bundled_assets.dart`: `silero_vad.onnx` (2.2 MB), **`ggml-tiny-q5_1.bin` (30.7 MB quantized multilingual Whisper)**, `NotoSansTelugu-Regular.ttf`, and 6 cinematic 3D `.cube` LUTs.
+   - Automatic RAM-tier model selection (`ModelSelectionPolicy`: 4GB → Tiny Q5, 6GB → Base Q5 if provisioned else Tiny Q5, 8GB+ → Small/Base Q5 if provisioned else Tiny Q5).
+   - **AI Engine & Capabilities** screen shows clean `Ready` / `Unavailable` status with **zero download buttons, zero Hugging Face URLs, and zero raw model filenames** (technical hashes live inside Developer Diagnostics).
 
 ## Documentation
 - [Technical Audit Report (Phase 2)](docs/TECHNICAL_AUDIT_PHASE2.md)
@@ -63,7 +64,7 @@ Built with **Flutter 3.50 / Dart 3.14**, **Riverpod 3**, **SQLite (`sqflite` v3 
 - [QA & Release Checklist](docs/QA_AND_RELEASE_CHECKLIST.md)
 
 ## Upgrade Safety
-- Existing Android `applicationId` (`com.kalacut.ai`) and SQLite filename (`kalacut_ai.db`) are **preserved** with non-destructive schema migration (`v1 → v2 → v3`) so prior installations keep all projects and edits intact.
+- Existing Android `applicationId` (`com.kalacut.ai`) and SQLite filename (`kalacut_ai.db`) are **preserved** with non-destructive schema migration (`v1 → v2 → v3 → v4`) adding `style_profiles`, `brand_presets`, and word-level `captions.words_json`.
 
 ## Build & Verify
 

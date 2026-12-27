@@ -1,82 +1,136 @@
 import 'dart:io';
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../domain/models/analysis_and_director_models.dart';
 import '../../domain/services/color_grade_presets.dart';
 
-/// Materializes bundled offline assets (Silero VAD ONNX, Noto Sans Telugu font, 6x 3D .cube LUTs)
-/// into app documents storage, verifies SHA-256 integrity, and manages optional local/downloaded
-/// Whisper.cpp multilingual models with HTTP Range resume, retries, and storage management.
+/// User-facing readiness snapshot for the AI Engine & Capabilities screen.
+/// Zero raw filenames, URLs, or networking errors exposed to ordinary users.
+class EngineCapabilitySnapshot {
+  const EngineCapabilitySnapshot({
+    required this.aiEngineReady,
+    required this.offlineTranscriptionReady,
+    required this.videoAnalysisReady,
+    required this.speechRecognitionReady,
+    required this.sceneDetectionReady,
+    required this.smartReframingReady,
+    required this.activeTierLabel,
+    required this.storageUsedBytes,
+    required this.supportedLanguageCount,
+    required this.diagnostics,
+  });
+
+  final bool aiEngineReady;
+  final bool offlineTranscriptionReady;
+  final bool videoAnalysisReady;
+  final bool speechRecognitionReady;
+  final bool sceneDetectionReady;
+  final bool smartReframingReady;
+  final String activeTierLabel;
+  final int storageUsedBytes;
+  final int supportedLanguageCount;
+  final List<String> diagnostics; // Displayed ONLY inside Developer Diagnostics
+}
+
+/// Memory-aware automatic model selection policy (never asks ordinary users to pick/download files).
+class ModelSelectionPolicy {
+  const ModelSelectionPolicy._();
+
+  static OfflineModelInfo selectForDevice({
+    required RenderMemoryProfile ramProfile,
+    required List<OfflineModelInfo> installedWhisperModels,
+  }) {
+    final available = installedWhisperModels.where((m) => m.isInstalled).toList();
+    if (available.isEmpty) {
+      return ModelAndAssetService.catalog.firstWhere(
+        (m) => m.id == 'whisper_tiny_q5',
+      );
+    }
+
+    final preferredOrder = switch (ramProfile) {
+      RenderMemoryProfile.low4gb => ['whisper_tiny_q5'],
+      RenderMemoryProfile.balanced6gb => ['whisper_base_q5', 'whisper_tiny_q5'],
+      RenderMemoryProfile.pro8gb => [
+          'whisper_small_q5',
+          'whisper_base_q5',
+          'whisper_tiny_q5',
+        ],
+    };
+
+    for (final id in preferredOrder) {
+      for (final m in available) {
+        if (m.id == id) return m;
+      }
+    }
+    return available.first;
+  }
+}
+
+/// Materializes bundled offline AI models (Silero VAD ONNX + Whisper Tiny Q5_1 multilingual),
+/// Noto Sans Telugu font, and 6x 3D .cube LUTs into app storage on first launch.
+/// Performs SHA-256 integrity checks and requires ZERO network access.
 class ModelAndAssetService {
   ModelAndAssetService();
 
   static const List<OfflineModelInfo> catalog = [
     OfflineModelInfo(
       id: 'silero_vad_v5',
-      name: 'Silero VAD (ONNX)',
+      name: 'Voice Activity Detection Engine',
       engine: 'silero_vad',
       fileName: 'silero_vad.onnx',
-      sizeLabel: '2.2 MB (Bundled)',
+      sizeLabel: '2.2 MB',
       teluguQuality: 'Language-agnostic',
       downloadUrl: '',
       isBundled: true,
       isInstalled: true,
       sha256: AppConstants.sileroVadSha256,
       description:
-          'Bundled inside APK for instant 100% offline speech/silence detection across all languages and dialogue protection.',
+          'On-device speech and silence detection protecting original dialogue across all languages.',
     ),
     OfflineModelInfo(
-      id: 'whisper_tiny',
-      name: 'Whisper.cpp Tiny (Multilingual)',
+      id: 'whisper_tiny_q5',
+      name: 'Multilingual Speech Engine (Compact Q5)',
       engine: 'whisper_ggml',
-      fileName: 'ggml-tiny.bin',
-      sizeLabel: '75 MB',
-      teluguQuality: 'Basic (Best for 4GB RAM / English)',
-      downloadUrl: AppConstants.whisperTinyUrl,
+      fileName: AppConstants.whisperTinyQ5FileName,
+      sizeLabel: '30.7 MB',
+      teluguQuality: 'Multilingual Offline (4GB+ Safe)',
+      downloadUrl: '',
+      isBundled: true,
+      isInstalled: true,
+      sha256: AppConstants.whisperTinyQ5Sha256,
       description:
-          'Fastest on-device transcription for 4GB RAM devices. Good for English & quick multilingual drafts.',
+          'Bundled quantized multilingual Whisper model for instant offline transcription and word timestamps.',
     ),
     OfflineModelInfo(
-      id: 'whisper_base',
-      name: 'Whisper.cpp Base (Multilingual)',
+      id: 'whisper_base_q5',
+      name: 'Multilingual Speech Engine (Balanced Q5)',
       engine: 'whisper_ggml',
-      fileName: 'ggml-base.bin',
-      sizeLabel: '142 MB',
-      teluguQuality: 'Good (Global Balanced)',
-      downloadUrl: AppConstants.whisperBaseUrl,
+      fileName: AppConstants.whisperBaseQ5FileName,
+      sizeLabel: '57 MB',
+      teluguQuality: 'Balanced Multilingual (6GB+ RAM)',
+      downloadUrl: '',
+      isBundled: false,
       description:
-          'Balanced speed & accuracy for 99+ Whisper languages including English, Telugu, Hindi, Tamil, Japanese, Arabic, and more.',
+          'Optional higher-accuracy tier when provisioned via install-time asset pack on 6GB+ RAM devices.',
     ),
     OfflineModelInfo(
-      id: 'whisper_small',
-      name: 'Whisper.cpp Small (Recommended)',
+      id: 'whisper_small_q5',
+      name: 'Multilingual Speech Engine (Studio Q5)',
       engine: 'whisper_ggml',
-      fileName: 'ggml-small.bin',
-      sizeLabel: '466 MB',
-      teluguQuality: 'High (Recommended Global + Indic)',
-      downloadUrl: AppConstants.whisperSmallUrl,
+      fileName: AppConstants.whisperSmallQ5FileName,
+      sizeLabel: '190 MB',
+      teluguQuality: 'Studio Multilingual (8GB+ RAM)',
+      downloadUrl: '',
+      isBundled: false,
       description:
-          'Strong offline accuracy for Telugu, Hindi, Tamil, Kannada, Malayalam, Urdu, Japanese, Korean, French, Spanish, and code-switching.',
-    ),
-    OfflineModelInfo(
-      id: 'whisper_medium',
-      name: 'Whisper.cpp Medium (Studio)',
-      engine: 'whisper_ggml',
-      fileName: 'ggml-medium.bin',
-      sizeLabel: '1.5 GB',
-      teluguQuality: 'Studio Best (8GB+ RAM)',
-      downloadUrl: AppConstants.whisperMediumUrl,
-      description:
-          'Highest offline multilingual accuracy and speech-to-English translation quality for flagship 8GB+ RAM devices.',
+          'Optional flagship tier when provisioned via install-time asset pack on 8GB+ RAM devices.',
     ),
   ];
 
-  // Preserves existing directory names so Phase 1 -> Phase 2 upgrades keep installed models.
+  // Preserves existing directory names so upgrades keep all user assets intact.
   Future<Directory> getModelsDirectory() async {
     final doc = await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(doc.path, 'kalacut_models'));
@@ -98,8 +152,8 @@ class ModelAndAssetService {
     return dir;
   }
 
-  /// Copies all bundled offline assets out of APK assets so FFmpeg, Silero VAD, and libass
-  /// can read them via native POSIX file paths with zero internet access.
+  /// Auto-initializes all bundled offline AI models, fonts, and 3D LUTs on first launch.
+  /// Native runtimes (FFmpeg, Sherpa ONNX, Whisper.cpp, libass) read these POSIX paths offline.
   Future<BundledAssetPaths> ensureBundledAssetsExtracted() async {
     final modelsDir = await getModelsDirectory();
     final lutsDir = await getLutsDirectory();
@@ -108,6 +162,11 @@ class ModelAndAssetService {
     final vadPath = await _copyAssetIfMissing(
       AppConstants.sileroVadAssetPath,
       p.join(modelsDir.path, 'silero_vad.onnx'),
+    );
+
+    final whisperTinyPath = await _copyAssetIfMissing(
+      AppConstants.whisperTinyQ5AssetPath,
+      p.join(modelsDir.path, AppConstants.whisperTinyQ5FileName),
     );
 
     final fontPath = await _copyAssetIfMissing(
@@ -128,6 +187,7 @@ class ModelAndAssetService {
 
     return BundledAssetPaths(
       sileroVadPath: vadPath,
+      whisperTinyPath: whisperTinyPath,
       fontsDir: fontsDir.path,
       teluguFontPath: fontPath,
       lutPaths: lutPaths,
@@ -147,16 +207,16 @@ class ModelAndAssetService {
     return destPath;
   }
 
-  /// Checks which models exist on disk right now.
+  /// Checks actual on-disk availability of every catalog model (no fake readiness).
   Future<List<OfflineModelInfo>> listInstalledStatus() async {
     final dir = await getModelsDirectory();
     final out = <OfflineModelInfo>[];
     for (final m in catalog) {
       final localPath = p.join(dir.path, m.fileName);
-      final exists = await File(localPath).exists();
+      final exists = await File(localPath).exists() && await File(localPath).length() > 0;
       out.add(
         m.copyWith(
-          isInstalled: m.isBundled || exists,
+          isInstalled: exists,
           localPath: exists ? localPath : null,
         ),
       );
@@ -164,7 +224,57 @@ class ModelAndAssetService {
     return out;
   }
 
-  /// Calculates total disk space occupied by installed models & partial downloads.
+  /// Automatically resolves the best local Whisper model respecting device RAM limits.
+  Future<OfflineModelInfo?> resolveBestWhisperModel(
+    RenderMemoryProfile ramProfile,
+  ) async {
+    final all = await listInstalledStatus();
+    final whisperOnly =
+        all.where((m) => m.engine == 'whisper_ggml' && m.isInstalled).toList();
+    if (whisperOnly.isEmpty) return null;
+    return ModelSelectionPolicy.selectForDevice(
+      ramProfile: ramProfile,
+      installedWhisperModels: whisperOnly,
+    );
+  }
+
+  /// Returns an honest capability snapshot without exposing URLs or raw download errors.
+  Future<EngineCapabilitySnapshot> buildCapabilitySnapshot({
+    required RenderMemoryProfile ramProfile,
+    required bool faceTrackingSupported,
+    required int supportedLanguageCount,
+  }) async {
+    final models = await listInstalledStatus();
+    final vad = models.where((m) => m.engine == 'silero_vad' && m.isInstalled).isNotEmpty;
+    final whisper = await resolveBestWhisperModel(ramProfile);
+    final storage = await totalModelsStorageBytes();
+
+    final diagnostics = <String>[
+      'RAM profile: ${ramProfile.label} (${ramProfile.whisperThreads} threads, x264 ${ramProfile.x264Preset})',
+      'Models directory checked offline (no external host calls)',
+      for (final m in models)
+        '${m.fileName}: ${m.isInstalled ? "VERIFIED ON DISK" : "not provisioned"} (${m.sizeLabel})',
+      if (whisper != null) 'Selected speech model: ${whisper.fileName}',
+      'Silero VAD SHA-256: ${AppConstants.sileroVadSha256.substring(0, 12)}…',
+      'Whisper Tiny Q5 SHA-256: ${AppConstants.whisperTinyQ5Sha256.substring(0, 12)}…',
+    ];
+
+    final whisperReady = whisper != null && whisper.isInstalled;
+    return EngineCapabilitySnapshot(
+      aiEngineReady: vad && whisperReady,
+      offlineTranscriptionReady: whisperReady,
+      videoAnalysisReady: true,
+      speechRecognitionReady: vad && whisperReady,
+      sceneDetectionReady: true,
+      smartReframingReady: faceTrackingSupported,
+      activeTierLabel: whisperReady ? whisper.teluguQuality : 'Unavailable (asset missing)',
+      storageUsedBytes: storage,
+      supportedLanguageCount: supportedLanguageCount,
+      diagnostics: diagnostics,
+    );
+  }
+
+  /// Calculates total disk space occupied by provisioned local AI assets.
   Future<int> totalModelsStorageBytes() async {
     final dir = await getModelsDirectory();
     if (!await dir.exists()) return 0;
@@ -184,25 +294,19 @@ class ModelAndAssetService {
     return digest.toString();
   }
 
-  /// Verifies SHA-256 of the bundled Silero VAD ONNX model.
-  Future<bool> verifySileroVadIntegrity(String filePath) async {
-    final file = File(filePath);
-    if (!await file.exists()) return false;
-    final actual = await computeFileSha256(filePath);
-    return actual == AppConstants.sileroVadSha256;
-  }
-
-  /// Deletes a downloaded/imported non-bundled Whisper model to free device storage.
-  Future<void> deleteModel(OfflineModelInfo model) async {
-    if (model.isBundled) return;
+  /// Verifies integrity of both bundled core models.
+  Future<bool> verifyCoreBundledIntegrity() async {
     final dir = await getModelsDirectory();
-    final dest = File(p.join(dir.path, model.fileName));
-    final part = File('${dest.path}.part');
-    if (await dest.exists()) await dest.delete();
-    if (await part.exists()) await part.delete();
+    final vadFile = File(p.join(dir.path, 'silero_vad.onnx'));
+    final whisperFile = File(p.join(dir.path, AppConstants.whisperTinyQ5FileName));
+    if (!await vadFile.exists() || !await whisperFile.exists()) return false;
+    final vadHash = await computeFileSha256(vadFile.path);
+    final wHash = await computeFileSha256(whisperFile.path);
+    return vadHash == AppConstants.sileroVadSha256 &&
+        wHash == AppConstants.whisperTinyQ5Sha256;
   }
 
-  /// Allows importing a user-supplied offline `.bin` Whisper model without any internet.
+  /// Developer/QA local provisioning helper (not exposed in ordinary consumer UI).
   Future<OfflineModelInfo> importLocalModel({
     required OfflineModelInfo target,
     required String sourceFilePath,
@@ -213,93 +317,25 @@ class ModelAndAssetService {
     return target.copyWith(isInstalled: true, localPath: destPath);
   }
 
-  /// Optional one-time download of a free open-source Whisper.cpp GGML model
-  /// with HTTP `Range` resume support on `.part` files and automatic retry.
-  Future<OfflineModelInfo> downloadModelOnce({
-    required OfflineModelInfo model,
-    required void Function(double progress) onProgress,
-    int maxAttempts = 3,
-  }) async {
-    if (model.downloadUrl.isEmpty) {
-      throw StateError('${model.name} is already bundled offline.');
-    }
+  Future<void> deleteModel(OfflineModelInfo model) async {
+    if (model.isBundled) return;
     final dir = await getModelsDirectory();
-    final destPath = p.join(dir.path, model.fileName);
-    final partFile = File('$destPath.part');
-
-    Object? lastError;
-    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
-      final client = http.Client();
-      try {
-        final existingBytes =
-            await partFile.exists() ? await partFile.length() : 0;
-        final req = http.Request('GET', Uri.parse(model.downloadUrl));
-        if (existingBytes > 0) {
-          req.headers['Range'] = 'bytes=$existingBytes-';
-        }
-
-        final resp = await client.send(req);
-        if (resp.statusCode != 200 && resp.statusCode != 206) {
-          throw HttpException('Download failed with HTTP ${resp.statusCode}');
-        }
-
-        final isResuming = resp.statusCode == 206 && existingBytes > 0;
-        final contentLen = resp.contentLength ?? 0;
-        final totalBytes =
-            isResuming ? existingBytes + contentLen : contentLen;
-        int received = isResuming ? existingBytes : 0;
-
-        final sink = partFile.openWrite(
-          mode: isResuming ? FileMode.append : FileMode.write,
-        );
-        try {
-          await for (final chunk in resp.stream) {
-            sink.add(chunk);
-            received += chunk.length;
-            if (totalBytes > 0) {
-              onProgress((received / totalBytes).clamp(0.0, 1.0));
-            }
-          }
-          await sink.flush();
-        } finally {
-          await sink.close();
-        }
-
-        if (model.sha256 != null && model.sha256!.isNotEmpty) {
-          final actual = await computeFileSha256(partFile.path);
-          if (actual != model.sha256) {
-            await partFile.delete();
-            throw const FormatException('SHA-256 checksum mismatch on downloaded model.');
-          }
-        }
-
-        await partFile.rename(destPath);
-        onProgress(1.0);
-        return model.copyWith(isInstalled: true, localPath: destPath);
-      } catch (e) {
-        lastError = e;
-        debugPrint('Model download attempt $attempt/$maxAttempts failed: $e');
-        if (attempt < maxAttempts) {
-          await Future<void>.delayed(Duration(seconds: attempt * 2));
-        }
-      } finally {
-        client.close();
-      }
-    }
-
-    throw lastError ?? const HttpException('Model download failed after retries.');
+    final dest = File(p.join(dir.path, model.fileName));
+    if (await dest.exists()) await dest.delete();
   }
 }
 
 class BundledAssetPaths {
   const BundledAssetPaths({
     required this.sileroVadPath,
+    required this.whisperTinyPath,
     required this.fontsDir,
     required this.teluguFontPath,
     required this.lutPaths,
   });
 
   final String sileroVadPath;
+  final String whisperTinyPath;
   final String fontsDir;
   final String teluguFontPath;
   final Map<String, String> lutPaths;

@@ -73,14 +73,18 @@ class MultiTrackTimelineView extends StatelessWidget {
             children: [
               const Icon(Icons.layers_rounded, size: 14, color: AppColors.textMuted),
               const SizedBox(width: 6),
-              Text(
-                '${tracks.length} Tracks • ${clips.length} Clips',
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+              Flexible(
+                child: Text(
+                  '${tracks.length} Tracks • ${clips.length} Clips',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 10.5),
+                ),
               ),
               if (beatMarkers.isNotEmpty) ...[
-                const SizedBox(width: 10),
+                const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                   decoration: BoxDecoration(
                     color: AppColors.teal.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(4),
@@ -89,7 +93,7 @@ class MultiTrackTimelineView extends StatelessWidget {
                     '${beatMarkers.length} beats',
                     style: const TextStyle(
                       color: AppColors.teal,
-                      fontSize: 10,
+                      fontSize: 9.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -264,15 +268,19 @@ class MultiTrackTimelineView extends StatelessWidget {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  track.type == TrackType.originalAudio
-                      ? 'Dialogue'
-                      : track.type == TrackType.overlay
-                          ? 'B-Roll'
-                          : track.type.label.split(' ').first,
+                  switch (track.type) {
+                    TrackType.video => 'V1 Video',
+                    TrackType.overlay => 'V2 Over',
+                    TrackType.originalAudio => 'A1 Voice',
+                    TrackType.music => 'A2 Music',
+                    TrackType.sfx => 'SFX',
+                    TrackType.captions => 'T1 Text',
+                    TrackType.effects => 'FX LUT',
+                  },
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 10.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w600,
                     color: AppColors.textPrimary,
                   ),

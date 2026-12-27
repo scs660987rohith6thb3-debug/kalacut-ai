@@ -24,8 +24,8 @@ void main() {
 
     expect(find.text('Steeve Flashedits'), findsOneWidget);
     expect(find.text('Developed By Steeve Rohith'), findsOneWidget);
-    expect(find.text('Create Without Limits. Edit Anywhere.'), findsOneWidget);
-    expect(find.text('New Project'), findsOneWidget);
+    expect(find.textContaining('Create Without Limits. Edit Anywhere.'), findsOneWidget);
+    expect(find.text('New Project'), findsAtLeastNWidgets(1));
     expect(find.text('Recent Projects'), findsOneWidget);
     expect(find.text('No projects yet'), findsOneWidget);
   });

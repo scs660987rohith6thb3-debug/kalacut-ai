@@ -1,4 +1,3 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_constants.dart';
@@ -6,34 +5,52 @@ import '../../core/theme/app_theme.dart';
 import '../../domain/models/editor_enums_and_specs.dart';
 import '../../domain/models/timeline_models.dart';
 import '../../state/editor_providers.dart';
-import '../widgets/ai_tools_panel.dart';
+import '../components/studio_components.dart';
+import '../widgets/ai_assistant_panel.dart';
 import '../widgets/audio_clarification_dialog.dart';
 import '../widgets/caption_editor_dialog.dart';
+import '../widgets/contextual_inspector.dart';
+import '../widgets/editing_sheets.dart';
+import '../widgets/media_library_panel.dart';
 import '../widgets/preview_player.dart';
-import '../widgets/timeline_panel.dart';
+import '../widgets/timeline_view.dart';
 import 'audio_studio_screen.dart';
 import 'captions_screen.dart';
 import 'export_screen.dart';
 
-/// Cohesive Phase 2 Editor Screen connecting live preview, save status, undo/redo,
-/// AI Tools panel, Caption Editor, Audio Guard, editable 7-track TimelinePanel, and Export.
-class EditorScreen extends ConsumerWidget {
+enum _DockTab { inspector, media, assistant }
+
+/// Professional 5-area NLE editing workspace inspired by DaVinci Resolve,
+/// Premiere Pro, LumaFusion, and Claude Editor:
+/// 1. Video Preview (with frame stepping, scrub, captions, fullscreen)
+/// 2. Editing Toolbar (Select, Split, Trim, Crop, Speed, Audio, Text, Transition, Color, Delete)
+/// 3. Editable 7-track Timeline (V2, V1, A1 [LOCKED], A2, SFX, T1, FX)
+/// 4. Contextual Inspector (adapts to selected clip / caption / project)
+/// 5. Media Library & AI Assistant dock (swappable on phones, side-by-side on tablets)
+class EditorScreen extends ConsumerStatefulWidget {
   const EditorScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<EditorScreen> createState() => _EditorScreenState();
+}
+
+class _EditorScreenState extends ConsumerState<EditorScreen> {
+  _DockTab _dockTab = _DockTab.inspector;
+  bool _fullscreenPreview = false;
+
+  @override
+  Widget build(BuildContext context) {
     final editor = ref.watch(activeEditorProvider);
     final ctrl = ref.read(activeEditorProvider.notifier);
     final project = editor.project;
 
     if (project == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Editor')),
+        appBar: AppTopBar(title: 'Editor'),
         body: const Center(child: CircularProgressIndicator(color: AppColors.amber)),
       );
     }
 
-    // Active clip, asset, caption (respecting timingOffsetMs), and hook at playhead.
     TimelineClip? activeClip;
     for (final c in editor.videoClips) {
       if (editor.playheadMs >= c.timelineStartMs && editor.playheadMs <= c.timelineEndMs) {
@@ -47,9 +64,8 @@ class EditorScreen extends ConsumerWidget {
     final offsetMs = project.subtitleStyle.timingOffsetMs;
     CaptionCue? activeCaption;
     for (final cue in editor.captions) {
-      final adjustedStart = cue.startMs + offsetMs;
-      final adjustedEnd = cue.endMs + offsetMs;
-      if (editor.playheadMs >= adjustedStart && editor.playheadMs <= adjustedEnd) {
+      if (editor.playheadMs >= cue.startMs + offsetMs &&
+          editor.playheadMs <= cue.endMs + offsetMs) {
         activeCaption = cue;
         break;
       }
@@ -63,294 +79,354 @@ class EditorScreen extends ConsumerWidget {
       }
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(project.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Row(
-              children: [
-                Text(
-                  '${project.aspectRatio.id} • ${project.resolution.shortSide}p • ${project.fps}fps',
-                  style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: () async {
-                    await ctrl.saveNow();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Project saved locally.')),
-                      );
-                    }
-                  },
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.cloud_done_outlined, size: 11, color: AppColors.emerald),
-                      SizedBox(width: 3),
-                      Text(
-                        'Saved',
-                        style: TextStyle(fontSize: 10, color: AppColors.emerald, fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
+    final previewWidget = PreviewPlayer(
+      aspectRatio: project.aspectRatio,
+      activeClip: activeClip,
+      activeAsset: activeAsset,
+      activeCaption: activeCaption,
+      captionMode: project.captionMode,
+      subtitleStyle: project.subtitleStyle,
+      activeHook: activeHook,
+      playheadMs: editor.playheadMs,
+      totalDurationMs: editor.totalDurationMs,
+      fps: project.fps,
+      onPositionChanged: ctrl.setPlayhead,
+      onToggleFullscreen: () => setState(() => _fullscreenPreview = !_fullscreenPreview),
+    );
+
+    if (_fullscreenPreview) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(child: previewWidget),
+      );
+    }
+
+    final selected = editor.selectedClip;
+    final hasSelected = selected != null;
+
+    final toolbar = EditorToolbar(
+      items: [
+        ToolButton(
+          icon: Icons.near_me_outlined,
+          label: 'Select',
+          isActive: _dockTab == _DockTab.inspector,
+          onTap: () => setState(() => _dockTab = _DockTab.inspector),
         ),
+        ToolButton(
+          icon: Icons.content_cut_rounded,
+          label: 'Split',
+          onTap: hasSelected ? ctrl.splitSelectedClipAtPlayhead : null,
+        ),
+        ToolButton(
+          icon: Icons.tune_rounded,
+          label: 'Trim',
+          onTap: !hasSelected
+              ? null
+              : () {
+                  final maxDur = editor.assetsById[selected.mediaAssetId]?.durationMs ??
+                      selected.sourceEndMs;
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => ClipControlsSheet(
+                      clip: selected,
+                      maxSourceDurationMs: maxDur,
+                      onSave: ctrl.updateClip,
+                    ),
+                  );
+                },
+        ),
+        ToolButton(
+          icon: Icons.crop_rounded,
+          label: 'Crop',
+          onTap: () => _pickAspectRatio(context, project.aspectRatio),
+        ),
+        ToolButton(
+          icon: Icons.speed_rounded,
+          label: 'Speed',
+          onTap: hasSelected ? () => setState(() => _dockTab = _DockTab.inspector) : null,
+        ),
+        ToolButton(
+          icon: Icons.graphic_eq_rounded,
+          label: 'Audio',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const AudioStudioScreen()),
+          ),
+        ),
+        ToolButton(
+          icon: Icons.subtitles_outlined,
+          label: 'Text',
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => CaptionEditorDialog(
+              projectId: project.id,
+              defaultMediaAssetId: activeAsset?.id ??
+                  (editor.assets.isNotEmpty ? editor.assets.first.id : ''),
+              initialStyle: project.subtitleStyle,
+              displayMode: project.captionMode,
+              existing: activeCaption,
+              initialLanguage: project.preferredLanguage,
+              initialStartMs: editor.playheadMs,
+            ),
+          ),
+        ),
+        ToolButton(
+          icon: Icons.compare_arrows_rounded,
+          label: 'Transition',
+          onTap: !hasSelected
+              ? null
+              : () => showModalBottomSheet(
+                    context: context,
+                    builder: (_) => TransitionPickerSheet(
+                      initial: selected.transitionIn,
+                      onSave: (spec) => ctrl.updateClip(
+                        selected.copyWith(transitionIn: spec),
+                      ),
+                    ),
+                  ),
+        ),
+        ToolButton(
+          icon: Icons.color_lens_outlined,
+          label: 'Color',
+          onTap: !hasSelected
+              ? null
+              : () => showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => ColorGradingSheet(
+                      initialGrade: selected.colorGrade,
+                      onChanged: (g) => ctrl.updateClip(selected.copyWith(colorGrade: g)),
+                      onApplyAll: ctrl.applyGradeToAllVideoClips,
+                    ),
+                  ),
+        ),
+        ToolButton(
+          icon: Icons.delete_outline_rounded,
+          label: 'Delete',
+          destructive: true,
+          onTap: hasSelected ? ctrl.deleteSelectedClip : null,
+        ),
+      ],
+    );
+
+    final timeline = MultiTrackTimelineView(
+      tracks: editor.tracks,
+      clips: editor.clips,
+      captions: editor.captions,
+      hooks: editor.hooks,
+      beatMarkers: editor.allBeats,
+      selectedClipId: editor.selectedClipId,
+      playheadMs: editor.playheadMs,
+      totalDurationMs: editor.totalDurationMs,
+      zoom: editor.timelineZoom,
+      captionMode: project.captionMode,
+      onSelectClip: (id) {
+        ctrl.selectClip(id);
+        setState(() => _dockTab = _DockTab.inspector);
+      },
+      onScrub: ctrl.setPlayhead,
+      onToggleTrackMute: ctrl.toggleTrackMute,
+      onToggleTrackLock: ctrl.toggleTrackLock,
+      onZoomChanged: ctrl.setTimelineZoom,
+    );
+
+    final dockHeader = Container(
+      height: 32,
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(
+          top: BorderSide(color: AppColors.border),
+          bottom: BorderSide(color: AppColors.border),
+        ),
+      ),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          _dockTabButton(_DockTab.inspector, 'Inspector'),
+          _dockTabButton(_DockTab.media, 'Media'),
+          _dockTabButton(_DockTab.assistant, 'AI Director'),
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              minimumSize: Size.zero,
+            ),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const CaptionsScreen()),
+            ),
+            child: const Text(
+              'Captions',
+              style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final activeDockBody = switch (_dockTab) {
+      _DockTab.inspector => const ContextualInspector(),
+      _DockTab.media => const MediaLibraryPanel(),
+      _DockTab.assistant => const AiAssistantPanel(),
+    };
+
+    return Scaffold(
+      appBar: AppTopBar(
+        title: project.title,
+        subtitle: '${project.aspectRatio.id} • ${project.resolution.shortSide}p • ${project.fps}fps • Saved',
         actions: [
           IconButton(
             tooltip: 'Undo',
-            icon: const Icon(Icons.undo_rounded, size: 20),
+            icon: const Icon(Icons.undo_rounded, size: 19),
             onPressed: editor.undoStack.isEmpty ? null : ctrl.undo,
           ),
           IconButton(
             tooltip: 'Redo',
-            icon: const Icon(Icons.redo_rounded, size: 20),
+            icon: const Icon(Icons.redo_rounded, size: 19),
             onPressed: editor.redoStack.isEmpty ? null : ctrl.redo,
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: ElevatedButton.icon(
+            padding: const EdgeInsets.only(right: 8),
+            child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 minimumSize: Size.zero,
               ),
-              icon: const Icon(Icons.file_upload_outlined, size: 15),
-              label: const Text('Export', style: TextStyle(fontSize: 12)),
               onPressed: () {
                 if (editor.pendingClarifications.isNotEmpty) {
-                  _showClarification(context, ref, editor.pendingClarifications.first);
+                  _showClarification(context, editor.pendingClarifications.first);
                   return;
                 }
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const ExportScreen()),
                 );
               },
+              child: const Text('Export', style: TextStyle(fontSize: 12)),
             ),
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          Column(
-            children: [
-              // Upper studio preview monitor
-              Expanded(
-                flex: 48,
-                child: PreviewPlayer(
-                  aspectRatio: project.aspectRatio,
-                  activeClip: activeClip,
-                  activeAsset: activeAsset,
-                  activeCaption: activeCaption,
-                  captionMode: project.captionMode,
-                  subtitleStyle: project.subtitleStyle,
-                  activeHook: activeHook,
-                  playheadMs: editor.playheadMs,
-                  totalDurationMs: editor.totalDurationMs,
-                  onPositionChanged: ctrl.setPlayhead,
-                ),
-              ),
+      body: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isTabletWide = constraints.maxWidth >= 760;
 
-              // Restrained studio quick-action ribbon
-              Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: const BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  border: Border(top: BorderSide(color: AppColors.border)),
-                ),
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    _ribbonButton(
-                      icon: Icons.auto_awesome_outlined,
-                      label: 'AI Tools',
-                      accent: AppColors.amber,
-                      onTap: () => showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        builder: (_) => const AiToolsPanel(),
-                      ),
-                    ),
-                    _ribbonButton(
-                      icon: Icons.subtitles_outlined,
-                      label: 'Captions',
-                      accent: AppColors.cyan,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const CaptionsScreen()),
-                      ),
-                    ),
-                    _ribbonButton(
-                      icon: Icons.edit_note_rounded,
-                      label: 'Edit Cue',
-                      onTap: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => CaptionEditorDialog(
-                          projectId: project.id,
-                          defaultMediaAssetId: activeAsset?.id ??
-                              (editor.assets.isNotEmpty ? editor.assets.first.id : ''),
-                          initialStyle: project.subtitleStyle,
-                          displayMode: project.captionMode,
-                          existing: activeCaption,
-                          initialLanguage: project.preferredLanguage,
-                          initialStartMs: editor.playheadMs,
-                        ),
-                      ),
-                    ),
-                    _ribbonButton(
-                      icon: Icons.shield_outlined,
-                      label: 'Audio Guard',
-                      accent: AppColors.emerald,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const AudioStudioScreen()),
-                      ),
-                    ),
-                    _ribbonButton(
-                      icon: Icons.music_note_outlined,
-                      label: 'Music',
-                      onTap: () => _pickAndImport(context, ref, MediaKind.audio),
-                    ),
-                    _ribbonButton(
-                      icon: Icons.aspect_ratio_rounded,
-                      label: project.aspectRatio.id,
-                      onTap: () => _pickAspectRatio(context, ref, project.aspectRatio),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Upgraded editable 7-track multitrack timeline panel
-              const Expanded(
-                flex: 48,
-                child: TimelinePanel(),
-              ),
-            ],
-          ),
-
-          // Error banner
-          if (editor.lastError != null)
-            Positioned(
-              top: 8,
-              left: 12,
-              right: 12,
-              child: Material(
-                color: AppColors.rose.withValues(alpha: 0.94),
-                borderRadius: BorderRadius.circular(9),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  child: Row(
+            return Stack(
+              children: [
+                if (isTabletWide)
+                  Column(
                     children: [
-                      const Icon(Icons.error_outline, color: Colors.white, size: 18),
-                      const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          editor.lastError!,
-                          style: const TextStyle(color: Colors.white, fontSize: 12),
+                        flex: 56,
+                        child: Row(
+                          children: [
+                            Expanded(flex: 62, child: previewWidget),
+                            Container(width: 1, color: AppColors.border),
+                            Expanded(
+                              flex: 38,
+                              child: Column(
+                                children: [
+                                  dockHeader,
+                                  Expanded(child: activeDockBody),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
+                      toolbar,
+                      Expanded(flex: 44, child: timeline),
+                    ],
+                  )
+                else
+                  Column(
+                    children: [
+                      Expanded(flex: 36, child: previewWidget),
+                      toolbar,
+                      Expanded(flex: 32, child: timeline),
+                      dockHeader,
+                      Expanded(flex: 32, child: activeDockBody),
                     ],
                   ),
-                ),
-              ),
-            ),
-
-          // Honest busy analysis overlay
-          if (editor.isBusy)
-            Container(
-              color: Colors.black.withValues(alpha: 0.65),
-              alignment: Alignment.center,
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                margin: const EdgeInsets.symmetric(horizontal: 32),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.borderStrong),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const CircularProgressIndicator(color: AppColors.amber),
-                    const SizedBox(height: 14),
-                    Text(
-                      editor.busyLabel.isEmpty ? 'Processing offline…' : editor.busyLabel,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                if (editor.lastError != null)
+                  Positioned(
+                    top: 6,
+                    left: 10,
+                    right: 10,
+                    child: Material(
+                      color: AppColors.rose.withValues(alpha: 0.94),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        child: Text(
+                          editor.lastError!,
+                          style: const TextStyle(color: Colors.white, fontSize: 11.5),
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-        ],
+                  ),
+                if (editor.isBusy)
+                  Container(
+                    color: Colors.black.withValues(alpha: 0.6),
+                    alignment: Alignment.center,
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceElevated,
+                        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                        border: Border.all(color: AppColors.borderStrong),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.amber,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            editor.busyLabel.isEmpty ? 'Processing locally…' : editor.busyLabel,
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 
-  Widget _ribbonButton({
-    required IconData icon,
-    required String label,
-    Color? accent,
-    required VoidCallback onTap,
-  }) {
-    final fg = accent ?? AppColors.textPrimary;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(7),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceHigh,
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(color: AppColors.border),
+  Widget _dockTabButton(_DockTab tab, String label) {
+    final active = _dockTab == tab;
+    return InkWell(
+      onTap: () => setState(() => _dockTab = tab),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: active ? AppColors.amber : Colors.transparent,
+              width: 2,
+            ),
           ),
-          child: Row(
-            children: [
-              Icon(icon, size: 15, color: fg),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: active ? AppColors.textPrimary : AppColors.textMuted,
           ),
         ),
       ),
     );
   }
 
-  Future<void> _pickAndImport(
-    BuildContext context,
-    WidgetRef ref,
-    MediaKind kind,
-  ) async {
-    final files = await FilePicker.pickFiles(
-      type: kind == MediaKind.audio ? FileType.audio : FileType.video,
-    );
-    for (final file in files) {
-      if (file.path != null) {
-        await ref.read(activeEditorProvider.notifier).importMediaFile(
-              file.path!,
-              kind: kind,
-            );
-      }
-    }
-  }
-
-  void _pickAspectRatio(
-    BuildContext context,
-    WidgetRef ref,
-    VideoAspectRatio current,
-  ) {
+  void _pickAspectRatio(BuildContext context, VideoAspectRatio current) {
     showModalBottomSheet(
       context: context,
       builder: (ctx) => SafeArea(
@@ -360,19 +436,18 @@ class EditorScreen extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Canvas Aspect Ratio',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
+              const Text('Canvas Aspect Ratio', style: AppTypography.panelTitle),
+              const SizedBox(height: 10),
               ...VideoAspectRatio.values.map(
                 (r) => ListTile(
+                  dense: true,
                   leading: Icon(
                     r == current ? Icons.check_circle_rounded : Icons.crop_rounded,
                     color: r == current ? AppColors.amber : AppColors.textMuted,
+                    size: 18,
                   ),
-                  title: Text(r.label),
-                  subtitle: Text('${r.width} × ${r.height} (1080p tier)'),
+                  title: Text(r.label, style: const TextStyle(fontSize: 13)),
+                  subtitle: Text('${r.width} × ${r.height}', style: const TextStyle(fontSize: 11)),
                   onTap: () {
                     ref
                         .read(activeEditorProvider.notifier)
@@ -388,11 +463,7 @@ class EditorScreen extends ConsumerWidget {
     );
   }
 
-  void _showClarification(
-    BuildContext context,
-    WidgetRef ref,
-    AudioClarificationQuestion q,
-  ) {
+  void _showClarification(BuildContext context, AudioClarificationQuestion q) {
     showDialog<void>(
       context: context,
       builder: (_) => AudioClarificationDialog(

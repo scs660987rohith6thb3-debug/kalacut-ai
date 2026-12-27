@@ -15,13 +15,16 @@ import '../data/services/vision_tracking_service.dart';
 import '../data/services/whisper_service.dart';
 import '../domain/models/analysis_and_director_models.dart';
 import '../domain/models/editor_enums_and_specs.dart';
+import '../domain/models/studio_models.dart';
 import '../domain/models/timeline_models.dart';
 import '../domain/services/ai_director_engine.dart';
 import '../domain/services/audio_policy_guard.dart';
 import '../domain/services/beat_detection_engine.dart';
 import '../domain/services/color_grade_presets.dart';
+import '../domain/services/edl_patch_engine.dart';
 import '../domain/services/ffmpeg_command_builder.dart';
 import '../domain/services/smart_reframe_engine.dart';
+import '../domain/services/style_analyzer_service.dart';
 import '../domain/services/telugu_intelligence.dart';
 import '../domain/services/translation_engine.dart';
 import '../domain/services/two_hook_engine.dart';
@@ -115,6 +118,73 @@ final modelAndAssetServiceProvider = Provider<ModelAndAssetService>(
   (_) => ModelAndAssetService(),
 );
 
+final styleAnalyzerServiceProvider = Provider<StyleAnalyzerService>(
+  (ref) => StyleAnalyzerService(
+    ffmpeg: ref.watch(ffmpegServiceProvider),
+    beatEngine: ref.watch(beatDetectionEngineProvider),
+    vadEngine: ref.watch(vadSilenceEngineProvider),
+  ),
+);
+
+final edlPatchEngineProvider = Provider<EdlPatchEngine>(
+  (_) => const EdlPatchEngine(),
+);
+
+final styleProfilesProvider =
+    AsyncNotifierProvider<StyleProfilesController, List<ReferenceStyleProfile>>(
+  StyleProfilesController.new,
+);
+
+class StyleProfilesController
+    extends AsyncNotifier<List<ReferenceStyleProfile>> {
+  @override
+  Future<List<ReferenceStyleProfile>> build() =>
+      ref.watch(projectRepositoryProvider).listStyleProfiles();
+
+  Future<void> save(ReferenceStyleProfile profile) async {
+    await ref.read(projectRepositoryProvider).upsertStyleProfile(profile);
+    if (!ref.mounted) return;
+    state = AsyncData(
+      await ref.read(projectRepositoryProvider).listStyleProfiles(),
+    );
+  }
+
+  Future<void> delete(String id) async {
+    await ref.read(projectRepositoryProvider).deleteStyleProfile(id);
+    if (!ref.mounted) return;
+    state = AsyncData(
+      await ref.read(projectRepositoryProvider).listStyleProfiles(),
+    );
+  }
+}
+
+final brandPresetsProvider =
+    AsyncNotifierProvider<BrandPresetsController, List<BrandPreset>>(
+  BrandPresetsController.new,
+);
+
+class BrandPresetsController extends AsyncNotifier<List<BrandPreset>> {
+  @override
+  Future<List<BrandPreset>> build() =>
+      ref.watch(projectRepositoryProvider).listBrandPresets();
+
+  Future<void> save(BrandPreset preset) async {
+    await ref.read(projectRepositoryProvider).upsertBrandPreset(preset);
+    if (!ref.mounted) return;
+    state = AsyncData(
+      await ref.read(projectRepositoryProvider).listBrandPresets(),
+    );
+  }
+
+  Future<void> delete(String id) async {
+    await ref.read(projectRepositoryProvider).deleteBrandPreset(id);
+    if (!ref.mounted) return;
+    state = AsyncData(
+      await ref.read(projectRepositoryProvider).listBrandPresets(),
+    );
+  }
+}
+
 // --- Device RAM Profile (4GB / 6GB / 8GB+) ---
 
 final ramProfileProvider =
@@ -150,6 +220,19 @@ final bundledAssetsProvider = FutureProvider<BundledAssetPaths>((ref) async {
   return ref.watch(modelAndAssetServiceProvider).ensureBundledAssetsExtracted();
 });
 
+final engineCapabilitiesProvider =
+    FutureProvider<EngineCapabilitySnapshot>((ref) async {
+  final ram = ref.watch(ramProfileProvider);
+  final bridge = ref.watch(mediaPlatformBridgeProvider);
+  final service = ref.watch(modelAndAssetServiceProvider);
+  await ref.watch(bundledAssetsProvider.future);
+  return service.buildCapabilitySnapshot(
+    ramProfile: ram,
+    faceTrackingSupported: bridge.supportsMlKitFaceDetection,
+    supportedLanguageCount: 21,
+  );
+});
+
 final offlineModelsProvider =
     AsyncNotifierProvider<OfflineModelsController, List<OfflineModelInfo>>(
   OfflineModelsController.new,
@@ -172,17 +255,6 @@ class OfflineModelsController extends AsyncNotifier<List<OfflineModelInfo>> {
     await ref
         .read(modelAndAssetServiceProvider)
         .importLocalModel(target: target, sourceFilePath: sourcePath);
-    if (!ref.mounted) return;
-    await refresh();
-  }
-
-  Future<void> downloadModel(
-    OfflineModelInfo target,
-    void Function(double progress) onProgress,
-  ) async {
-    await ref
-        .read(modelAndAssetServiceProvider)
-        .downloadModelOnce(model: target, onProgress: onProgress);
     if (!ref.mounted) return;
     await refresh();
   }
@@ -1549,4 +1621,192 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
 
   /// Helper to preview current ColorGrade preset easily.
   ColorGradeSpec gradePreset(String id) => ColorGradePresets.byId(id).spec;
+
+  // --- Claude-Editor-Inspired Brand Presets, Style Profiles & EDL Patches ---
+
+  Future<void> applyBrandPreset(BrandPreset preset) async {
+    final proj = state.project;
+    if (proj == null) return;
+    _pushUndoSnapshot();
+    await updateProjectSettings(
+      aspectRatio: preset.defaultAspectRatio,
+      subtitleStyle: preset.toSubtitleStyle(),
+    );
+  }
+
+  Future<void> applyStyleProfile(ReferenceStyleProfile profile) async {
+    final proj = state.project;
+    final videoTrack = state.trackByType(TrackType.video);
+    if (proj == null || videoTrack == null) return;
+    _pushUndoSnapshot();
+    final grade = profile.toColorGrade();
+    final nextClips = [
+      for (final c in state.clips)
+        if (c.trackId == videoTrack.id)
+          c.copyWith(
+            colorGrade: grade,
+            transitionIn: TransitionSpec(type: profile.transitionStyle, durationMs: 320),
+          )
+        else
+          c,
+    ];
+    state = state.copyWith(
+      clips: nextClips,
+      project: proj.copyWith(
+        aspectRatio: VideoAspectRatio.fromId(profile.aspectRatioId),
+        subtitleStyle: proj.subtitleStyle.copyWith(position: profile.captionPosition),
+      ),
+    );
+    await _persistTimeline();
+  }
+
+  /// Proportionally trims video clips (never mutating source files) to fit target duration.
+  Future<void> shortenTimelineToMs(int targetMs) async {
+    final videoTrack = state.trackByType(TrackType.video);
+    if (videoTrack == null || state.videoClips.isEmpty) return;
+    final currentTotal = state.totalDurationMs;
+    if (currentTotal <= targetMs || targetMs < 3000) return;
+
+    _pushUndoSnapshot();
+    final ratio = targetMs / currentTotal;
+    final vClips = [...state.videoClips]
+      ..sort((a, b) => a.timelineStartMs.compareTo(b.timelineStartMs));
+    final rebuilt = <TimelineClip>[];
+    var cursor = 0;
+
+    for (final c in vClips) {
+      final rawDur = (c.sourceEndMs - c.sourceStartMs).clamp(400, 3600000);
+      final nextDur = math.max(500, (rawDur * ratio).round());
+      final clampedEnd = (c.sourceStartMs + nextDur).clamp(c.sourceStartMs + 400, c.sourceEndMs);
+      final updated = c.copyWith(
+        timelineStartMs: cursor,
+        sourceEndMs: clampedEnd,
+      );
+      rebuilt.add(updated);
+      cursor = updated.timelineEndMs;
+    }
+
+    final others = state.clips.where((c) => c.trackId != videoTrack.id).toList();
+    state = state.copyWith(clips: [...rebuilt, ...others]);
+    await _persistTimeline();
+  }
+
+  /// Applies a validated, audio-safe [EdlPatchProposal] directly to the editable timeline.
+  /// Returns a concise human-readable change summary.
+  Future<String> applyEdlPatch(
+    EdlPatchProposal patch, {
+    ReferenceStyleProfile? activeStyleProfile,
+  }) async {
+    final videoTrack = state.trackByType(TrackType.video);
+    switch (patch.action) {
+      case EdlPatchAction.undoLastEdit:
+        undo();
+        return 'Reverted the previous edit.';
+      case EdlPatchAction.preserveDialogue:
+        _pushUndoSnapshot();
+        final locked = [
+          for (final c in state.clips)
+            if (patch.targetClipId == null || c.id == patch.targetClipId)
+              c.copyWith(isDialogueProtected: true)
+            else
+              c,
+        ];
+        state = state.copyWith(clips: locked);
+        await _persistTimeline();
+        return 'Dialogue protection locked on ${patch.affectedScope}.';
+      case EdlPatchAction.removePauses:
+        await removeSilencesAutomatically();
+        return 'Removed silent gaps using Silero VAD (undoable).';
+      case EdlPatchAction.setAspectRatio:
+        if (patch.targetAspectRatio != null) {
+          await updateProjectSettings(aspectRatio: patch.targetAspectRatio);
+          return 'Switched canvas to ${patch.targetAspectRatio!.id}.';
+        }
+        return 'No aspect ratio specified.';
+      case EdlPatchAction.speedUpPacing:
+        final mult = patch.speedMultiplier ?? 1.15;
+        _pushUndoSnapshot();
+        final next = [
+          for (final c in state.clips)
+            if (videoTrack != null &&
+                c.trackId == videoTrack.id &&
+                (patch.targetClipId == null || c.id == patch.targetClipId))
+              c.copyWith(speed: (c.speed * mult).clamp(0.5, 2.5))
+            else
+              c,
+        ];
+        state = state.copyWith(clips: next);
+        await _persistTimeline();
+        return 'Increased playback speed by ${(mult * 100 - 100).round()}% on ${patch.affectedScope}.';
+      case EdlPatchAction.cinematicColorGrade:
+        final grade = gradePreset(patch.lutPresetId ?? 'warm_cinema');
+        if (patch.targetClipId != null) {
+          final target = state.clips.where((c) => c.id == patch.targetClipId).firstOrNull;
+          if (target != null) {
+            await updateClip(target.copyWith(colorGrade: grade));
+            return 'Applied ${grade.presetId} color grade to ${target.label}.';
+          }
+        }
+        await applyGradeToAllVideoClips(grade);
+        return 'Applied ${grade.presetId} color grade to all video clips.';
+      case EdlPatchAction.zoomKeyMoment:
+        if (videoTrack == null) return 'Import a video clip first.';
+        _pushUndoSnapshot();
+        final next = [
+          for (final c in state.clips)
+            if (c.trackId == videoTrack.id &&
+                (patch.targetClipId == null || c.id == patch.targetClipId))
+              c.copyWith(
+                transitionIn: const TransitionSpec(
+                  type: TransitionType.zoomIn,
+                  durationMs: 360,
+                ),
+              )
+            else
+              c,
+        ];
+        state = state.copyWith(clips: next);
+        await _persistTimeline();
+        return 'Applied zoom-in emphasis on ${patch.affectedScope}.';
+      case EdlPatchAction.applyReferencePacing:
+        if (activeStyleProfile != null) {
+          await applyStyleProfile(activeStyleProfile);
+          return 'Applied style profile "${activeStyleProfile.name}".';
+        }
+        final fallback = gradePreset(patch.lutPresetId ?? 'warm_cinema');
+        await applyGradeToAllVideoClips(fallback);
+        return 'Applied balanced cinematic pacing grade (save a Reference Style Profile for exact match).';
+      case EdlPatchAction.shortenToDuration:
+        if (patch.targetDurationMs != null) {
+          await shortenTimelineToMs(patch.targetDurationMs!);
+          return 'Shortened timeline toward ${(patch.targetDurationMs! / 1000).round()}s while preserving order.';
+        }
+        return 'No duration target specified.';
+      case EdlPatchAction.addOpeningHook:
+        final plan = generateDirectorPlan(
+          conceptPrompt: state.project?.conceptPrompt ?? 'Engaging opening hook',
+        );
+        await updateHook(plan.hook1);
+        await updateHook(plan.hook2);
+        return 'Placed Hook 1 & Hook 2 markers on the timeline.';
+      case EdlPatchAction.generateWordCaptions:
+        final model = await ref
+            .read(modelAndAssetServiceProvider)
+            .resolveBestWhisperModel(ref.read(ramProfileProvider));
+        if (model == null) return 'On-device speech engine unavailable.';
+        final res = await runOfflineTranscription(
+          language: state.project?.preferredLanguage ?? 'auto',
+          modelInfo: model,
+        );
+        return res.success
+            ? 'Generated ${res.cues.length} word-timed caption cues.'
+            : (res.errorMessage ?? 'Transcription failed.');
+      case EdlPatchAction.addBackgroundMusicHint:
+        return 'Use the Media Library → Import Audio to add music onto track A2 underneath dialogue.';
+      case EdlPatchAction.clarificationRequired:
+        return patch.clarificationPrompt ?? 'Clarification required before modifying original audio.';
+      case EdlPatchAction.unsupported:
+        return patch.rationale;
+    }
+  }
 }

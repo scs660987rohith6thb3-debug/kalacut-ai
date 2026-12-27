@@ -21,6 +21,8 @@ class PreviewPlayer extends StatefulWidget {
     required this.onPositionChanged,
     this.subtitleStyle,
     this.showSafeZones = true,
+    this.fps = 30,
+    this.onToggleFullscreen,
   });
 
   final VideoAspectRatio aspectRatio;
@@ -34,6 +36,8 @@ class PreviewPlayer extends StatefulWidget {
   final ValueChanged<int> onPositionChanged;
   final SubtitleStyleSpec? subtitleStyle;
   final bool showSafeZones;
+  final int fps;
+  final VoidCallback? onToggleFullscreen;
 
   @override
   State<PreviewPlayer> createState() => _PreviewPlayerState();
@@ -382,10 +386,10 @@ class _PreviewPlayerState extends State<PreviewPlayer> {
             ),
           ),
         ),
-        // Transport controls bar
+        // Compact NLE transport bar with frame stepping & fullscreen toggle
         Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: const BoxDecoration(
             color: AppColors.surface,
             border: Border(
@@ -395,67 +399,72 @@ class _PreviewPlayerState extends State<PreviewPlayer> {
           ),
           child: Row(
             children: [
-              Text(
-                Timecode.formatMs(widget.playheadMs),
-                style: const TextStyle(
-                  color: AppColors.amber,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: [FontFeature.tabularFigures()],
+              Flexible(
+                child: Text(
+                  '${Timecode.formatMs(widget.playheadMs)} / ${Timecode.formatMs(widget.totalDurationMs)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.tabularTimecode.copyWith(color: AppColors.amber, fontSize: 10),
                 ),
               ),
-              Text(
-                ' / ${Timecode.formatMs(widget.totalDurationMs)}',
-                style: const TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 11.5,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-              const Spacer(),
+              const SizedBox(width: 4),
               IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.skip_previous_rounded, size: 22),
-                onPressed: () => widget.onPositionChanged(0),
+                tooltip: 'Previous Frame',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                icon: const Icon(Icons.chevron_left_rounded, size: 19),
+                onPressed: () {
+                  final frameMs = (1000 / widget.fps.clamp(1, 120)).round();
+                  widget.onPositionChanged(
+                    (widget.playheadMs - frameMs).clamp(0, widget.totalDurationMs),
+                  );
+                },
               ),
               InkWell(
                 onTap: _togglePlay,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(14),
                 child: Container(
-                  width: 34,
-                  height: 34,
+                  width: 28,
+                  height: 28,
                   decoration: const BoxDecoration(
                     color: AppColors.amber,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
                     _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    color: Colors.black,
-                    size: 22,
+                    color: const Color(0xFF140D04),
+                    size: 18,
                   ),
                 ),
               ),
               IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.skip_next_rounded, size: 22),
-                onPressed: () => widget.onPositionChanged(widget.totalDurationMs),
+                tooltip: 'Next Frame',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                icon: const Icon(Icons.chevron_right_rounded, size: 19),
+                onPressed: () {
+                  final frameMs = (1000 / widget.fps.clamp(1, 120)).round();
+                  widget.onPositionChanged(
+                    (widget.playheadMs + frameMs).clamp(0, widget.totalDurationMs),
+                  );
+                },
               ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceHigh,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  widget.aspectRatio.id,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.cyan,
-                  ),
+              const SizedBox(width: 4),
+              Text(
+                widget.aspectRatio.id,
+                style: AppTypography.tabularTimecode.copyWith(
+                  fontSize: 10,
+                  color: AppColors.textSecondary,
                 ),
               ),
+              if (widget.onToggleFullscreen != null)
+                IconButton(
+                  tooltip: 'Full-screen Preview',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  icon: const Icon(Icons.fullscreen_rounded, size: 18, color: AppColors.textSecondary),
+                  onPressed: widget.onToggleFullscreen,
+                ),
             ],
           ),
         ),
@@ -471,28 +480,31 @@ class _EmptyPreviewPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(8),
       alignment: Alignment.center,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.video_library_outlined,
-            size: 36,
-            color: AppColors.textMuted,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Import a video to begin editing',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Canvas ${ratio.id}',
-            style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
-          ),
-        ],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.video_library_outlined,
+              size: 28,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Import a video to begin editing',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Canvas ${ratio.id}',
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 10.5),
+            ),
+          ],
+        ),
       ),
     );
   }

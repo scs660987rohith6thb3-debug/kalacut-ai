@@ -45,6 +45,9 @@ jobs:
       - name: Fetch dependencies
         run: flutter pub get
 
+      - name: Verify bundled offline AI models & checksums
+        run: dart run tool/verify_bundled_assets.dart
+
       - name: Run static analysis
         run: flutter analyze --no-fatal-infos
 
