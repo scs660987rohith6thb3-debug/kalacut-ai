@@ -1,0 +1,131 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kalacut_ai/domain/models/analysis_and_director_models.dart';
+import 'package:kalacut_ai/domain/models/editor_enums_and_specs.dart';
+import 'package:kalacut_ai/domain/models/timeline_models.dart';
+import 'package:kalacut_ai/main.dart';
+import 'package:kalacut_ai/presentation/widgets/audio_clarification_dialog.dart';
+import 'package:kalacut_ai/presentation/widgets/timeline_view.dart';
+import 'package:kalacut_ai/state/editor_providers.dart';
+
+void main() {
+  testWidgets('HomeScreen renders KalaCut AI launch-free banner and prebuilt skills', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          projectsListProvider.overrideWith(_EmptyProjectsController.new),
+        ],
+        child: const KalaCutApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('KalaCut AI'), findsOneWidget);
+    expect(find.textContaining('100% Free'), findsOneWidget);
+    expect(find.text('New Project'), findsOneWidget);
+    expect(find.text('Telugu + Roman Captions'), findsOneWidget);
+    expect(find.text('Audio Preservation Guard'), findsOneWidget);
+    expect(find.text('Two-Hook Engine'), findsOneWidget);
+  });
+
+  testWidgets('AudioClarificationDialog blocks destructive edits and returns chosen mode', (tester) async {
+    AudioActionMode? chosen;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AudioClarificationDialog(
+            question: const AudioClarificationQuestion(
+              mediaAssetId: 'v2',
+              videoLabel: 'Video 2 (clip2.mp4)',
+              reason: 'Ambiguous audio instruction.',
+              question: 'How should audio be handled for Video 2?',
+              suggestedOptions: [
+                AudioActionMode.preserveOriginal,
+                AudioActionMode.keepDialogueReplaceBgm,
+              ],
+            ),
+            onChoose: (m) => chosen = m,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Audio Preservation Check'), findsOneWidget);
+    expect(find.text('Video 2 (clip2.mp4)'), findsOneWidget);
+    await tester.tap(find.text('Keep Dialogue, Replace BGM'));
+    await tester.pumpAndSettle();
+    expect(chosen, equals(AudioActionMode.keepDialogueReplaceBgm));
+  });
+
+  testWidgets('MultiTrackTimelineView renders Telugu caption cues and locked dialogue track', (tester) async {
+    String? selectedId;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 360,
+            child: MultiTrackTimelineView(
+              tracks: const [
+                TimelineTrack(id: 't1', projectId: 'p1', type: TrackType.video, label: 'Video', orderIndex: 0),
+                TimelineTrack(id: 't2', projectId: 'p1', type: TrackType.originalAudio, label: 'Dialogue', orderIndex: 1, isLocked: true),
+                TimelineTrack(id: 't3', projectId: 'p1', type: TrackType.captions, label: 'Captions', orderIndex: 2),
+              ],
+              clips: const [
+                TimelineClip(
+                  id: 'c1',
+                  projectId: 'p1',
+                  trackId: 't1',
+                  mediaAssetId: 'm1',
+                  label: 'Intro.mp4',
+                  timelineStartMs: 0,
+                  sourceStartMs: 0,
+                  sourceEndMs: 4000,
+                  isDialogueProtected: true,
+                  waveformPeaks: [0.2, 0.7, 0.5, 0.9, 0.4],
+                ),
+              ],
+              captions: const [
+                CaptionCue(
+                  id: 'cap1',
+                  projectId: 'p1',
+                  mediaAssetId: 'm1',
+                  startMs: 200,
+                  endMs: 2200,
+                  text: 'నమస్కారం అందరికీ',
+                  romanTeluguText: 'Namaskaram andariki',
+                  isHookCandidate: true,
+                ),
+              ],
+              hooks: const [],
+              beatMarkers: const [BeatMarker(timeMs: 1000, strength: 0.9, isDownbeat: true)],
+              selectedClipId: 'c1',
+              playheadMs: 500,
+              totalDurationMs: 4000,
+              zoom: 1.0,
+              captionMode: CaptionDisplayMode.romanTelugu,
+              onSelectClip: (id) => selectedId = id,
+              onScrub: (_) {},
+              onToggleTrackMute: (_) {},
+              onToggleTrackLock: (_) {},
+              onZoomChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Intro.mp4'), findsOneWidget);
+    expect(find.text('Namaskaram andariki'), findsOneWidget);
+    expect(find.text('1 beats'), findsOneWidget);
+
+    await tester.tap(find.text('Intro.mp4'));
+    expect(selectedId, equals('c1'));
+  });
+}
+
+class _EmptyProjectsController extends ProjectsListController {
+  @override
+  Future<List<EditorProject>> build() async => const [];
+}
