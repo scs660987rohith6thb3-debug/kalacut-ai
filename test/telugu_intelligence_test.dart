@@ -50,7 +50,7 @@ void main() {
         ),
       ];
 
-      final srtRoman = engine.buildSrt(cues, mode: CaptionDisplayMode.romanTelugu);
+      final srtRoman = engine.buildSrt(cues, mode: CaptionDisplayMode.romanScript);
       expect(srtRoman, contains('00:00:00,500 --> 00:00:03,200'));
       expect(srtRoman, contains('Namaskaram andariki'));
 
@@ -58,7 +58,7 @@ void main() {
         cues,
         playResX: 1080,
         playResY: 1920,
-        mode: CaptionDisplayMode.bilingual,
+        mode: CaptionDisplayMode.originalAndRoman,
       );
       expect(assBilingual, contains('Noto Sans Telugu'));
       expect(assBilingual, contains('PlayResX: 1080'));

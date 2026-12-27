@@ -288,4 +288,39 @@ class ProjectRepository {
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
+
+  /// Crash recovery: marks any export jobs still stuck in 'running' state after a restart.
+  Future<int> recoverInterruptedExports() async {
+    final db = await _db;
+    return db.update(
+      'export_jobs',
+      {
+        'status': 'failed',
+        'error_message': 'Interrupted by app restart — safe to re-export.',
+      },
+      where: "status = 'running'",
+    );
+  }
+
+  // --- Persistent App Settings ---
+
+  Future<String?> getSetting(String key) async {
+    final db = await _db;
+    final rows = await db.query(
+      'app_settings',
+      where: 'key = ?',
+      whereArgs: [key],
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String?;
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    final db = await _db;
+    await db.insert(
+      'app_settings',
+      {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
 }

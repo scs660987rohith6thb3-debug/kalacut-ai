@@ -5,26 +5,29 @@ import 'package:kalacut_ai/domain/models/analysis_and_director_models.dart';
 import 'package:kalacut_ai/domain/models/editor_enums_and_specs.dart';
 import 'package:kalacut_ai/domain/models/timeline_models.dart';
 import 'package:kalacut_ai/main.dart';
+import 'package:kalacut_ai/presentation/screens/home_screen.dart';
 import 'package:kalacut_ai/presentation/widgets/audio_clarification_dialog.dart';
 import 'package:kalacut_ai/presentation/widgets/timeline_view.dart';
 import 'package:kalacut_ai/state/editor_providers.dart';
 
 void main() {
-  testWidgets('HomeScreen renders KalaCut AI launch-free banner and prebuilt skills', (tester) async {
+  testWidgets('HomeScreen renders Steeve Flashedits branding, Developed By Steeve Rohith, and global skills', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           projectsListProvider.overrideWith(_EmptyProjectsController.new),
         ],
-        child: const KalaCutApp(),
+        child: const SteeveFlasheditsApp(homeOverride: HomeScreen()),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('KalaCut AI'), findsOneWidget);
+    expect(find.text('Steeve Flashedits'), findsOneWidget);
+    expect(find.text('Developed By Steeve Rohith'), findsOneWidget);
     expect(find.textContaining('100% Free'), findsOneWidget);
     expect(find.text('New Project'), findsOneWidget);
-    expect(find.text('Telugu + Roman Captions'), findsOneWidget);
+    expect(find.text('21+ Global Languages'), findsOneWidget);
+    expect(find.text('Universal Romanization'), findsOneWidget);
     expect(find.text('Audio Preservation Guard'), findsOneWidget);
     expect(find.text('Two-Hook Engine'), findsOneWidget);
   });
@@ -58,7 +61,7 @@ void main() {
     expect(chosen, equals(AudioActionMode.keepDialogueReplaceBgm));
   });
 
-  testWidgets('MultiTrackTimelineView renders Telugu caption cues and locked dialogue track', (tester) async {
+  testWidgets('MultiTrackTimelineView renders Roman Script cues and locked dialogue track', (tester) async {
     String? selectedId;
     await tester.pumpWidget(
       MaterialApp(
@@ -103,7 +106,7 @@ void main() {
               playheadMs: 500,
               totalDurationMs: 4000,
               zoom: 1.0,
-              captionMode: CaptionDisplayMode.romanTelugu,
+              captionMode: CaptionDisplayMode.romanScript,
               onSelectClip: (id) => selectedId = id,
               onScrub: (_) {},
               onToggleTrackMute: (_) {},

@@ -5,7 +5,9 @@ import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/timecode.dart';
 import '../../domain/models/timeline_models.dart';
+import '../../domain/services/multilingual_registry.dart';
 import '../../state/editor_providers.dart';
+import 'about_settings_screen.dart';
 import 'editor_screen.dart';
 import 'models_settings_screen.dart';
 
@@ -26,32 +28,54 @@ class HomeScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [AppColors.amber, Color(0xFFFF7B00)],
+                  colors: [AppColors.amber, Color(0xFFFF6B00)],
                 ),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(Icons.movie_filter_rounded, color: Colors.black, size: 18),
+              child: const Icon(Icons.flash_on_rounded, color: Colors.black, size: 18),
             ),
             const SizedBox(width: 10),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(AppConstants.appName, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                Text(
-                  'Offline AI Video Studio',
-                  style: TextStyle(fontSize: 10, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
-                ),
-              ],
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppConstants.appName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                  ),
+                  Text(
+                    AppConstants.developerAttribution,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: AppColors.amber,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
         actions: [
           IconButton(
-            tooltip: 'Offline AI Models & Skills',
+            tooltip: 'Offline AI Models',
             icon: const Icon(Icons.memory_rounded, color: AppColors.cyan),
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const ModelsSettingsScreen()),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Settings & About',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AboutSettingsScreen()),
               );
             },
           ),
@@ -74,7 +98,7 @@ class HomeScreen extends ConsumerWidget {
                       gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0xFF1E2233), Color(0xFF141821)],
+                        colors: [Color(0xFF1F2336), Color(0xFF131722)],
                       ),
                       border: Border.all(color: AppColors.borderStrong),
                     ),
@@ -88,7 +112,7 @@ class HomeScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 12),
                         const Text(
-                          'Edit Telugu & Cinema Stories Offline',
+                          'Global Offline AI Video Studio',
                           style: TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
@@ -97,7 +121,7 @@ class HomeScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 6),
                         const Text(
-                          'AI Director • Two-Hook Engine • Silero VAD • Whisper.cpp Telugu & Roman Telugu • FFmpeg 1080p • Strict Dialogue Protection',
+                          'AI Director • Two-Hook Engine • Silero VAD • Multilingual Whisper.cpp • Universal Romanization • Translation Studio • FFmpeg 1080p/4K • Strict Audio Protection',
                           style: TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 12,
@@ -134,7 +158,6 @@ class HomeScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  // Prebuilt skill chips
                   const Text(
                     'Prebuilt Editing Skills',
                     style: TextStyle(
@@ -149,13 +172,14 @@ class HomeScreen extends ConsumerWidget {
                     runSpacing: 6,
                     children: [
                       _skillChip('Auto Silence Removal', Icons.content_cut_rounded),
-                      _skillChip('Telugu + Roman Captions', Icons.subtitles_rounded),
+                      _skillChip('21+ Global Languages', Icons.public_rounded),
+                      _skillChip('Universal Romanization', Icons.translate_rounded),
                       _skillChip('Two-Hook Engine', Icons.bolt_rounded),
                       _skillChip('Audio Preservation Guard', Icons.lock_rounded),
                       _skillChip('Smart 9:16 Reframe', Icons.crop_portrait_rounded),
                       _skillChip('Beat Sync Cuts', Icons.graphic_eq_rounded),
                       _skillChip('3D LUT Color Grade', Icons.color_lens_rounded),
-                      _skillChip('1080p HW Export', Icons.hd_rounded),
+                      _skillChip('1080p/4K Export', Icons.hd_rounded),
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -210,7 +234,7 @@ class HomeScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 4),
                           const Text(
-                            'Create a project to import videos, analyze Telugu dialogue, and edit offline.',
+                            'Create a project to import videos, generate multilingual captions, and edit offline.',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
                           ),
@@ -227,7 +251,7 @@ class HomeScreen extends ConsumerWidget {
                 );
               }
               return SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 sliver: SliverList.separated(
                   itemCount: projects.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -250,6 +274,17 @@ class HomeScreen extends ConsumerWidget {
                 ),
               );
             },
+          ),
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, 4, 16, 22),
+              child: Center(
+                child: Text(
+                  '${AppConstants.appName} v${AppConstants.appVersion} • ${AppConstants.developerAttribution}',
+                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -305,7 +340,7 @@ class HomeScreen extends ConsumerWidget {
   Future<void> _showCreateProjectDialog(BuildContext context, WidgetRef ref) async {
     final titleCtrl = TextEditingController();
     VideoAspectRatio selectedRatio = VideoAspectRatio.vertical9x16;
-    String selectedLang = 'te';
+    String selectedLang = AppConstants.defaultSpokenLanguage;
 
     await showDialog<void>(
       context: context,
@@ -323,7 +358,7 @@ class HomeScreen extends ConsumerWidget {
                   autofocus: true,
                   decoration: const InputDecoration(
                     labelText: 'Project Name',
-                    hintText: 'e.g., Vizag Vlog Reel',
+                    hintText: 'e.g., Travel Reel Edit',
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -341,27 +376,30 @@ class HomeScreen extends ConsumerWidget {
                   }).toList(),
                 ),
                 const SizedBox(height: 14),
-                const Text('Primary Spoken Language', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                const Text(
+                  'Spoken Audio Language (independent of English UI)',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                ),
                 const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('తెలుగు (Andhra)'),
-                      selected: selectedLang == 'te',
-                      onSelected: (_) => setModalState(() => selectedLang = 'te'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Auto'),
-                      selected: selectedLang == 'auto',
-                      onSelected: (_) => setModalState(() => selectedLang = 'auto'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('English'),
-                      selected: selectedLang == 'en',
-                      onSelected: (_) => setModalState(() => selectedLang = 'en'),
-                    ),
-                  ],
+                DropdownButtonFormField<String>(
+                  initialValue: selectedLang,
+                  dropdownColor: AppColors.surfaceElevated,
+                  isExpanded: true,
+                  items: MultilingualRegistry.speechSelectionOptions
+                      .map(
+                        (lang) => DropdownMenuItem<String>(
+                          value: lang.code,
+                          child: Text(
+                            '${lang.englishName} (${lang.nativeName})',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => selectedLang = v);
+                  },
                 ),
               ],
             ),

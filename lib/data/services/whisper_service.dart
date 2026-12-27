@@ -28,6 +28,7 @@ class TranscriptionResult {
     required this.engineLabel,
     this.errorMessage,
     this.elapsedMs = 0,
+    this.limitationNote,
   });
 
   final bool success;
@@ -35,11 +36,13 @@ class TranscriptionResult {
   final String engineLabel;
   final String? errorMessage;
   final int elapsedMs;
+  final String? limitationNote;
 }
 
-/// Real offline Whisper.cpp transcription service with Telugu (`te`) & Andhra dialect support.
-/// Automatically registers our FFmpeg 16kHz PCM converter and converts Telugu output
-/// into natural Roman Telugu (English letters) when requested.
+/// Real offline Whisper.cpp transcription & speech-to-English translation service.
+/// Supports all languages covered by installed multilingual Whisper GGML models
+/// (English, Telugu, Hindi, Tamil, Kannada, Malayalam, Bengali, Marathi, Gujarati,
+/// Punjabi, Urdu, Japanese, Chinese, Korean, Arabic, French, Spanish, German, etc.).
 class WhisperService {
   WhisperService({
     required FfmpegService ffmpeg,
@@ -52,14 +55,17 @@ class WhisperService {
   final FfmpegService _ffmpeg;
   final TeluguIntelligenceEngine _telugu;
 
-  /// Transcribes a video/audio file completely offline using an installed Whisper.cpp GGML model.
+  /// Transcribes (or translates speech directly to English when [translateToEnglish] is true)
+  /// completely offline using an installed Whisper.cpp GGML model.
   Future<TranscriptionResult> transcribeOffline({
     required String projectId,
     required String mediaAssetId,
     required String mediaOrWavPath,
     required String modelPath,
     required WhisperModel model,
-    String language = 'te', // 'te' for Telugu, 'auto' for auto-detect, 'en' for English
+    String language = 'auto',
+    bool translateToEnglish = false,
+    int threads = 4,
     String? sileroVadModelPath,
   }) async {
     if (!await File(modelPath).exists()) {
@@ -68,7 +74,7 @@ class WhisperService {
         cues: [],
         engineLabel: 'whisper.cpp',
         errorMessage:
-            'Whisper.cpp model file is not installed yet. Open AI Models to import a local ggml-*.bin file or download one once for offline use.',
+            'Whisper.cpp model weights are not installed yet. Open AI Models to import a local ggml-*.bin file or download one once for offline transcription.',
       );
     }
 
@@ -96,8 +102,9 @@ class WhisperService {
         transcribeRequest: TranscribeRequest(
           audio: wavPath,
           language: language,
+          isTranslate: translateToEnglish,
           isNoTimestamps: false,
-          threads: 4,
+          threads: threads.clamp(1, 8),
           vadMode: sileroVadModelPath != null
               ? WhisperVadMode.enabled
               : WhisperVadMode.auto,
@@ -108,11 +115,13 @@ class WhisperService {
 
       final cues = <CaptionCue>[];
       final segments = response.segments ?? const [];
+      String? limitation;
 
       for (final seg in segments) {
         final text = seg.text.trim();
         if (text.isEmpty) continue;
         final insight = _telugu.analyzeDialogueLine(text);
+        limitation ??= insight.romanizationLimitation;
         cues.add(
           CaptionCue(
             id: const Uuid().v4(),
@@ -122,9 +131,10 @@ class WhisperService {
             endMs: seg.toTs.inMilliseconds > seg.fromTs.inMilliseconds
                 ? seg.toTs.inMilliseconds
                 : seg.fromTs.inMilliseconds + 1500,
-            text: text,
-            romanTeluguText: insight.romanTelugu,
-            languageCode: language,
+            text: translateToEnglish ? text : text,
+            romanTeluguText: translateToEnglish ? '' : insight.romanTelugu,
+            englishTranslation: translateToEnglish ? text : '',
+            languageCode: translateToEnglish ? 'en' : language,
             importanceScore: insight.importanceScore,
             emotion: insight.emotion,
             isHookCandidate: insight.isHookCandidate,
@@ -135,6 +145,7 @@ class WhisperService {
       if (cues.isEmpty && response.text.trim().isNotEmpty) {
         final raw = response.text.trim();
         final insight = _telugu.analyzeDialogueLine(raw);
+        limitation ??= insight.romanizationLimitation;
         cues.add(
           CaptionCue(
             id: const Uuid().v4(),
@@ -143,8 +154,9 @@ class WhisperService {
             startMs: 0,
             endMs: 4000,
             text: raw,
-            romanTeluguText: insight.romanTelugu,
-            languageCode: language,
+            romanTeluguText: translateToEnglish ? '' : insight.romanTelugu,
+            englishTranslation: translateToEnglish ? raw : '',
+            languageCode: translateToEnglish ? 'en' : language,
             importanceScore: insight.importanceScore,
             emotion: insight.emotion,
             isHookCandidate: insight.isHookCandidate,
@@ -157,6 +169,7 @@ class WhisperService {
         cues: cues,
         engineLabel: 'whisper.cpp (${model.modelName})',
         elapsedMs: DateTime.now().difference(start).inMilliseconds,
+        limitationNote: limitation,
       );
     } catch (e) {
       debugPrint('Whisper offline transcription error: $e');

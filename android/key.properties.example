@@ -1,0 +1,10 @@
+# Steeve Flashedits — Production Android Release Signing Template
+# Copy this file to android/key.properties (NEVER commit key.properties or *.jks to Git!)
+#
+# Generate a keystore locally:
+#   keytool -genkey -v -keystore ~/steeve-flashedits-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias steeve_flashedits
+
+storePassword=REPLACE_WITH_STORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=steeve_flashedits
+storeFile=/absolute/path/to/steeve-flashedits-release.jks

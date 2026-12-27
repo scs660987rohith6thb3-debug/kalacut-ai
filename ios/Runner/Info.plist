@@ -7,13 +7,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>KalaCut AI</string>
+	<string>Steeve Flashedits</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>KalaCut AI needs access to your videos to import and edit them offline.</string>
+	<string>Steeve Flashedits needs access to your videos to import and edit them offline.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>KalaCut AI saves your exported 1080p videos to Photos.</string>
+	<string>Steeve Flashedits saves your exported videos to Photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Optional voiceover recording for video projects.</string>
+	<string>Optional voiceover recording for Steeve Flashedits video projects.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/ffprobe_kit.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../../domain/services/ffmpeg_command_builder.dart';
+import '../../platform/media_platform_bridge.dart';
 
 class ProbedMediaInfo {
   const ProbedMediaInfo({
@@ -40,6 +42,7 @@ class FfmpegRunResult {
     this.outputPath,
     this.outputSizeBytes = 0,
     this.usedHardwareEncoder = false,
+    this.wasCancelled = false,
   });
 
   final bool success;
@@ -49,15 +52,27 @@ class FfmpegRunResult {
   final String? outputPath;
   final int outputSizeBytes;
   final bool usedHardwareEncoder;
+  final bool wasCancelled;
 }
 
 /// Real on-device FFmpeg 9.1 Full GPL runner using `ffmpeg_kit_flutter_new`.
+///
+/// Phase 2 upgrades:
+/// - True async execution (`executeWithArgumentsAsync`) with live StatisticsCallback progress %
+/// - Real-time cancellation (`cancelActiveExport`)
+/// - Memory-aware x264 presets + HW encoder -> libx264 automatic fallback
+/// - Temporary cache cleanup (`cleanupTempCache`)
 class FfmpegService {
-  FfmpegService({FfmpegCommandBuilder? builder})
-      : _builder = builder ?? const FfmpegCommandBuilder();
+  FfmpegService({
+    FfmpegCommandBuilder? builder,
+    MediaPlatformBridge? platformBridge,
+  })  : _builder = builder ?? const FfmpegCommandBuilder(),
+        _platform = platformBridge ?? const DefaultMediaPlatformBridge();
 
   final FfmpegCommandBuilder _builder;
+  final MediaPlatformBridge _platform;
   int? _activeSessionId;
+  bool _cancelRequested = false;
 
   /// Probes video/audio metadata via FFprobe (duration, resolution, fps, audio stream).
   Future<ProbedMediaInfo> probeMedia(String filePath) async {
@@ -252,20 +267,42 @@ class FfmpegService {
     return out;
   }
 
-  /// Returns platform hardware H.264 encoder name if supported.
-  String? get preferredHardwareEncoder {
-    if (Platform.isAndroid) return 'h264_mediacodec';
-    if (Platform.isIOS || Platform.isMacOS) return 'h264_videotoolbox';
-    return null;
+  /// Purges stale temporary WAV/frame/thumbnail caches to reclaim device storage.
+  Future<int> cleanupTempCache({Duration olderThan = const Duration(hours: 24)}) async {
+    final cacheDir = await getTemporaryDirectory();
+    final cutoff = DateTime.now().subtract(olderThan);
+    int deletedBytes = 0;
+
+    for (final folder in ['kalacut_wav', 'kalacut_frames', 'kalacut_thumbs']) {
+      final dir = Directory(p.join(cacheDir.path, folder));
+      if (!await dir.exists()) continue;
+      for (final entity in dir.listSync(recursive: true)) {
+        if (entity is File) {
+          final stat = await entity.stat();
+          if (stat.modified.isBefore(cutoff)) {
+            deletedBytes += stat.size;
+            try {
+              await entity.delete();
+            } catch (_) {}
+          }
+        }
+      }
+    }
+    return deletedBytes;
   }
 
-  /// Runs a full multi-track 1080p/4K export with real progress reporting and HW->SW fallback.
+  /// Returns platform hardware H.264 encoder name via cross-platform bridge.
+  String? get preferredHardwareEncoder => _platform.preferredHardwareH264Encoder;
+
+  /// Runs a full multi-track 720p/1080p/4K export with live async progress, cancellation,
+  /// and automatic HW -> libx264 fallback.
   Future<FfmpegRunResult> runExport({
     required ExportRenderRequest request,
     required int expectedDurationMs,
     void Function(double progress, String statusLine)? onProgress,
     void Function(String logLine)? onLog,
   }) async {
+    _cancelRequested = false;
     final hwEncoder = request.useHardwareAcceleration
         ? preferredHardwareEncoder
         : null;
@@ -278,9 +315,16 @@ class FfmpegService {
       onLog: onLog,
     );
 
-    // Gracefully fall back from hardware encoder to libx264 if a device chipset rejects MediaCodec params.
+    if (result.wasCancelled || _cancelRequested) {
+      return result;
+    }
+
+    // Gracefully fall back from hardware encoder to libx264 if a chipset rejects MediaCodec params.
     if (!result.success && hwEncoder != null) {
-      onLog?.call('Hardware encoder ($hwEncoder) unavailable; switching to libx264.');
+      onLog?.call(
+        'Hardware encoder ($hwEncoder) unavailable on this device; switching to libx264 (${request.x264Preset}).',
+      );
+      onProgress?.call(0.02, 'Retrying with software libx264…');
       result = await _executeExportPass(
         request: request,
         expectedDurationMs: expectedDurationMs,
@@ -309,43 +353,68 @@ class FfmpegService {
 
     final logBuffer = StringBuffer();
     final safeExpected = expectedDurationMs <= 0 ? 1000 : expectedDurationMs;
+    final encoderLabel = hwEncoder ?? 'libx264';
+    final completer = Completer<FfmpegRunResult>();
 
-    final session = await FFmpegKit.executeWithArguments(args);
-    // Note: executeWithArguments runs synchronously; for live streaming progress
-    // we invoke executeWithArgumentsAsync wrapped in a Completer below.
-    _activeSessionId = session.getSessionId();
-    final logs = await session.getAllLogsAsString() ?? '';
-    logBuffer.write(logs);
-    if (onLog != null) {
-      for (final line in logs.split('\n').where((l) => l.trim().isNotEmpty)) {
-        onLog(line);
-      }
-    }
-    final stats = await session.getLastReceivedStatistics();
-    if (stats != null && onProgress != null) {
-      final pVal = (stats.getTime() / safeExpected).clamp(0.0, 1.0);
-      onProgress(pVal, 'Encoding ${hwEncoder ?? "libx264"}…');
-    }
+    final session = await FFmpegKit.executeWithArgumentsAsync(
+      args,
+      (completedSession) async {
+        final rc = await completedSession.getReturnCode();
+        final cancelled = ReturnCode.isCancel(rc) || _cancelRequested;
+        final exists = await File(request.outputPath).exists();
+        final ok = !cancelled && ReturnCode.isSuccess(rc) && exists;
+        final size = ok ? await File(request.outputPath).length() : 0;
 
-    final rc = await session.getReturnCode();
-    final ok = ReturnCode.isSuccess(rc) && await File(request.outputPath).exists();
-    final size = ok ? await File(request.outputPath).length() : 0;
+        // Clean up partial corrupt file if cancelled or failed.
+        if (!ok && exists) {
+          try {
+            await File(request.outputPath).delete();
+          } catch (_) {}
+        }
 
-    if (ok) onProgress?.call(1.0, 'Export complete');
-
-    _activeSessionId = null;
-    return FfmpegRunResult(
-      success: ok,
-      returnCode: rc?.getValue() ?? -1,
-      logs: logBuffer.toString(),
-      errorMessage: ok ? null : 'FFmpeg exited with code ${rc?.getValue()}',
-      outputPath: ok ? request.outputPath : null,
-      outputSizeBytes: size,
-      usedHardwareEncoder: ok && hwEncoder != null,
+        if (ok) onProgress?.call(1.0, 'Export complete');
+        _activeSessionId = null;
+        if (!completer.isCompleted) {
+          completer.complete(
+            FfmpegRunResult(
+              success: ok,
+              returnCode: rc?.getValue() ?? -1,
+              logs: logBuffer.toString(),
+              errorMessage: cancelled
+                  ? 'Export cancelled by user.'
+                  : (ok ? null : 'FFmpeg exited with code ${rc?.getValue()}'),
+              outputPath: ok ? request.outputPath : null,
+              outputSizeBytes: size,
+              usedHardwareEncoder: ok && hwEncoder != null,
+              wasCancelled: cancelled,
+            ),
+          );
+        }
+      },
+      (log) {
+        final msg = log.getMessage();
+        if (msg.trim().isNotEmpty) {
+          logBuffer.writeln(msg);
+          onLog?.call(msg);
+        }
+      },
+      (stats) {
+        final timeMs = stats.getTime();
+        if (timeMs > 0) {
+          final pct = (timeMs / safeExpected).clamp(0.01, 0.99);
+          final speed = stats.getSpeed();
+          final speedLabel = speed > 0 ? ' • ${speed.toStringAsFixed(1)}x' : '';
+          onProgress?.call(pct, 'Encoding $encoderLabel$speedLabel');
+        }
+      },
     );
+
+    _activeSessionId = session.getSessionId();
+    return completer.future;
   }
 
   Future<void> cancelActiveExport() async {
+    _cancelRequested = true;
     final id = _activeSessionId;
     if (id != null) {
       await FFmpegKit.cancel(id);

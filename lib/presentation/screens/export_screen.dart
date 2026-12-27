@@ -27,6 +27,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   Widget build(BuildContext context) {
     final editor = ref.watch(activeEditorProvider);
     final ctrl = ref.read(activeEditorProvider.notifier);
+    final ramProfile = ref.watch(ramProfileProvider);
     final project = editor.project;
 
     if (project == null) {
@@ -43,7 +44,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Export Studio • 1080p FFmpeg'),
+        title: const Text('Export Studio • Steeve Flashedits'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -59,9 +60,25 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Output Format',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                Row(
+                  children: [
+                    const Text(
+                      'Output Format',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.cyan.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        ramProfile.label.split(' ').take(2).join(' '),
+                        style: const TextStyle(color: AppColors.cyan, fontSize: 10, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 Wrap(
@@ -123,12 +140,36 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Hardware Acceleration (MediaCodec / VideoToolbox)', style: TextStyle(fontSize: 12.5)),
-                  subtitle: const Text(
-                    'Falls back automatically to high-quality libx264 if unsupported.',
-                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                  subtitle: Text(
+                    'Falls back automatically to libx264 (${ramProfile.x264Preset}) if unsupported.',
+                    style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                   ),
                   value: _hwAccel,
                   onChanged: _exporting ? null : (v) => setState(() => _hwAccel = v),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Export Branding (No Watermark by Default)',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                DropdownButtonFormField<ExportBrandingOption>(
+                  initialValue: project.exportBranding,
+                  isExpanded: true,
+                  dropdownColor: AppColors.surfaceElevated,
+                  items: ExportBrandingOption.values
+                      .map(
+                        (opt) => DropdownMenuItem(
+                          value: opt,
+                          child: Text(opt.label, style: const TextStyle(fontSize: 12.5)),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: _exporting
+                      ? null
+                      : (v) {
+                          if (v != null) ctrl.updateProjectSettings(exportBranding: v);
+                        },
                 ),
               ],
             ),
@@ -170,7 +211,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Export Action Button / Progress
+          // Live Async Export Progress Bar & Cancel Control
           if (_exporting || _progress > 0) ...[
             LinearProgressIndicator(
               value: _exporting ? (_progress > 0 ? _progress : null) : _progress,
@@ -180,11 +221,26 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
               borderRadius: BorderRadius.circular(4),
             ),
             const SizedBox(height: 8),
-            Text(
-              '$_status (${(_progress * 100).round()}%)',
-              style: const TextStyle(color: AppColors.amber, fontSize: 12, fontWeight: FontWeight.w600),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$_status (${(_progress * 100).round()}%)',
+                    style: const TextStyle(color: AppColors.amber, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (_exporting)
+                  TextButton.icon(
+                    icon: const Icon(Icons.cancel_rounded, color: AppColors.rose, size: 16),
+                    label: const Text('Cancel', style: TextStyle(color: AppColors.rose)),
+                    onPressed: () async {
+                      await ctrl.cancelActiveExport();
+                      if (mounted) setState(() => _status = 'Cancelling…');
+                    },
+                  ),
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
           ],
 
           ElevatedButton.icon(
@@ -282,6 +338,13 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
               ),
             ),
           ],
+          const SizedBox(height: 18),
+          const Center(
+            child: Text(
+              '${AppConstants.appName} • ${AppConstants.developerAttribution}',
+              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+            ),
+          ),
         ],
       ),
     );
@@ -320,6 +383,9 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       } else if (job.status == 'succeeded') {
         _progress = 1.0;
         _status = 'Export complete';
+      } else if (job.status == 'cancelled') {
+        _progress = 0.0;
+        _status = 'Export cancelled';
       } else {
         _status = job.errorMessage ?? 'Export failed';
       }

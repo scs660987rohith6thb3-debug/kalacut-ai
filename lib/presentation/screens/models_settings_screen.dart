@@ -1,7 +1,9 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/timecode.dart';
 import '../../domain/models/analysis_and_director_models.dart';
 import '../../domain/services/color_grade_presets.dart';
 import '../../state/editor_providers.dart';
@@ -15,6 +17,19 @@ class ModelsSettingsScreen extends ConsumerStatefulWidget {
 
 class _ModelsSettingsScreenState extends ConsumerState<ModelsSettingsScreen> {
   final Map<String, double> _downloadProgress = {};
+  int? _storageBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshStorage();
+  }
+
+  Future<void> _refreshStorage() async {
+    final bytes =
+        await ref.read(modelAndAssetServiceProvider).totalModelsStorageBytes();
+    if (mounted) setState(() => _storageBytes = bytes);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +54,7 @@ class _ModelsSettingsScreenState extends ConsumerState<ModelsSettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  access.tierLabel,
+                  '${AppConstants.appName} • ${access.tierLabel}',
                   style: const TextStyle(
                     color: AppColors.emerald,
                     fontWeight: FontWeight.w800,
@@ -48,8 +63,13 @@ class _ModelsSettingsScreenState extends ConsumerState<ModelsSettingsScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'All editing, Silero VAD, scene detection, beat sync, Telugu transliteration, 3D LUTs, and 1080p FFmpeg export work completely offline with zero mandatory cloud dependency.',
+                  'Silero VAD, scene detection, beat sync, Universal Romanization, 3D LUTs, and 720p/1080p/4K FFmpeg export work completely offline. Downloads support HTTP Range resume and automatic retry.',
                   style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Model Storage Used: ${_storageBytes == null ? "Calculating…" : Timecode.formatBytes(_storageBytes!)}',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.cyan),
                 ),
               ],
             ),
@@ -85,6 +105,13 @@ class _ModelsSettingsScreenState extends ConsumerState<ModelsSettingsScreen> {
                   ),
                 )
                 .toList(),
+          ),
+          const SizedBox(height: 18),
+          const Center(
+            child: Text(
+              AppConstants.developerAttribution,
+              style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+            ),
           ),
         ],
       ),
@@ -149,7 +176,7 @@ class _ModelsSettingsScreenState extends ConsumerState<ModelsSettingsScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Telugu Quality: ${model.teluguQuality} • File: ${model.fileName}',
+            'Multilingual Quality: ${model.teluguQuality} • File: ${model.fileName}',
             style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
           ),
           if (!model.isBundled) ...[
@@ -158,11 +185,13 @@ class _ModelsSettingsScreenState extends ConsumerState<ModelsSettingsScreen> {
               LinearProgressIndicator(value: dlProgress, color: AppColors.amber),
               const SizedBox(height: 6),
               Text(
-                'Downloading once for offline use… ${(dlProgress * 100).round()}%',
+                'Downloading (resumable)… ${(dlProgress * 100).round()}%',
                 style: const TextStyle(fontSize: 11, color: AppColors.amber),
               ),
             ] else
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
                     icon: const Icon(Icons.folder_open_rounded, size: 15),
@@ -174,11 +203,22 @@ class _ModelsSettingsScreenState extends ConsumerState<ModelsSettingsScreen> {
                         await ref
                             .read(offlineModelsProvider.notifier)
                             .importLocalModel(model, path);
+                        await _refreshStorage();
                       }
                     },
                   ),
-                  const SizedBox(width: 8),
-                  if (!model.isInstalled && model.downloadUrl.isNotEmpty)
+                  if (model.isInstalled)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.delete_outline_rounded, size: 15, color: AppColors.rose),
+                      label: const Text('Delete', style: TextStyle(color: AppColors.rose)),
+                      onPressed: () async {
+                        await ref
+                            .read(offlineModelsProvider.notifier)
+                            .deleteModel(model);
+                        await _refreshStorage();
+                      },
+                    )
+                  else if (model.downloadUrl.isNotEmpty)
                     ElevatedButton.icon(
                       icon: const Icon(Icons.download_rounded, size: 15),
                       label: Text('Download (${model.sizeLabel})'),
@@ -195,10 +235,11 @@ class _ModelsSettingsScreenState extends ConsumerState<ModelsSettingsScreen> {
                                   }
                                 },
                               );
+                          await _refreshStorage();
                         } catch (e) {
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Download failed: $e')),
+                              SnackBar(content: Text('Download paused/failed (can resume): $e')),
                             );
                           }
                         } finally {

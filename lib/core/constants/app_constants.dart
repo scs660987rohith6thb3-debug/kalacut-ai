@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Standard social & cinema aspect ratios supported by KalaCut AI.
+/// Standard social & cinema aspect ratios supported by Steeve Flashedits.
 enum VideoAspectRatio {
   vertical9x16(
     id: '9:16',
@@ -86,13 +86,85 @@ enum ExportResolution {
   final String defaultBitrate;
 }
 
+/// Memory-aware device tuning profiles for 4GB, 6GB, and 8GB+ RAM handsets.
+enum RenderMemoryProfile {
+  low4gb(
+    id: 'low4gb',
+    label: '4GB RAM (Safe Memory)',
+    description: '2 Whisper threads, fast x264 preset, recommends up to 1080p 30fps.',
+    whisperThreads: 2,
+    x264Preset: 'veryfast',
+    recommendedMaxResolution: ExportResolution.fullHd1080p,
+    frameSampleFps: 0.25,
+    vadBufferCapSec: 45,
+  ),
+  balanced6gb(
+    id: 'balanced6gb',
+    label: '6GB RAM (Balanced)',
+    description: '4 Whisper threads, balanced x264 quality, supports 1080p 60fps.',
+    whisperThreads: 4,
+    x264Preset: 'medium',
+    recommendedMaxResolution: ExportResolution.fullHd1080p,
+    frameSampleFps: 0.5,
+    vadBufferCapSec: 90,
+  ),
+  pro8gb(
+    id: 'pro8gb',
+    label: '8GB+ RAM (Studio Max)',
+    description: '6 Whisper threads, high-quality encode, supports 4K 60fps where chipset allows.',
+    whisperThreads: 6,
+    x264Preset: 'medium',
+    recommendedMaxResolution: ExportResolution.uhd4k,
+    frameSampleFps: 0.75,
+    vadBufferCapSec: 180,
+  );
+
+  const RenderMemoryProfile({
+    required this.id,
+    required this.label,
+    required this.description,
+    required this.whisperThreads,
+    required this.x264Preset,
+    required this.recommendedMaxResolution,
+    required this.frameSampleFps,
+    required this.vadBufferCapSec,
+  });
+
+  final String id;
+  final String label;
+  final String description;
+  final int whisperThreads;
+  final String x264Preset;
+  final ExportResolution recommendedMaxResolution;
+  final double frameSampleFps;
+  final int vadBufferCapSec;
+
+  static RenderMemoryProfile fromId(String id) =>
+      RenderMemoryProfile.values.firstWhere(
+        (p) => p.id == id,
+        orElse: () => RenderMemoryProfile.balanced6gb,
+      );
+}
+
+/// Optional export branding — OFF by default so user exports never carry unwanted watermarks.
+enum ExportBrandingOption {
+  none('none', 'No Watermark (Default)'),
+  subtleCorner('corner', 'Subtle "Edited with Steeve Flashedits" corner tag'),
+  endCard('end_tag', 'Brief end attribution text');
+
+  const ExportBrandingOption(this.id, this.label);
+  final String id;
+  final String label;
+}
+
 enum AppFeature {
   export1080p,
   export4k,
   multiTrackTimeline,
   aiDirector,
-  teluguTranscription,
-  romanTeluguSubtitles,
+  multilingualTranscription,
+  universalRomanization,
+  translationStudio,
   twoHookEngine,
   smartReframe9x16,
   cinematicLuts,
@@ -119,17 +191,26 @@ class LaunchFreeAccessPolicy implements FeatureAccessPolicy {
   bool get hasActiveSubscription => false;
 
   @override
-  String get tierLabel => '100% Free • Zero Subscription • Offline AI';
+  String get tierLabel => '100% Free • Zero Subscription • Offline-First AI';
 }
 
 class AppConstants {
   AppConstants._();
 
-  static const String appName = 'KalaCut AI';
-  static const String appTagline = 'Offline-First AI Video Editor • Telugu Intelligence';
-  static const String appVersion = '1.0.0';
+  // Official Phase 2 Branding (NON-NEGOTIABLE)
+  static const String appName = 'Steeve Flashedits';
+  static const String developerAttribution = 'Developed By Steeve Rohith';
+  static const String appTagline = 'Global Offline-First AI Video Editor';
+  static const String appVersion = '2.0.0';
+  static const String defaultUiLanguage = 'en';
+  static const String defaultSpokenLanguage = 'auto';
+
+  // Preserved storage identifier so upgrades from Phase 1 keep all existing user projects!
   static const String dbName = 'kalacut_ai.db';
-  static const int dbVersion = 1;
+  static const int dbVersion = 2;
+
+  // Preserved Android applicationId for safe upgrade continuity
+  static const String androidApplicationId = 'com.kalacut.ai';
 
   // Bundled offline asset paths
   static const String sileroVadAssetPath = 'assets/models/silero_vad.onnx';

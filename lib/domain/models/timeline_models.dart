@@ -232,12 +232,12 @@ class TimelineClip {
   final bool isDialogueProtected;
   final int fadeInMs;
   final int fadeOutMs;
-  final double noiseReduction; // 0.0 .. 1.0 (FFmpeg afftdn)
+  final double noiseReduction;
   final TransitionSpec transitionIn;
   final ColorGradeSpec colorGrade;
   final List<ReframeKeyframe> reframeKeyframes;
   final List<String> effects;
-  final String? hookTag; // 'hook1' | 'hook2' | null
+  final String? hookTag;
   final String? emotionTag;
   final List<double> waveformPeaks;
 
@@ -361,19 +361,133 @@ class TimelineClip {
   }
 }
 
+/// All 6 global subtitle display modes required in Steeve Flashedits.
+/// Preserves full backwards compatibility with Phase 1 saved project values.
 enum CaptionDisplayMode {
-  originalScript('original', 'Original / Telugu Script'),
-  romanTelugu('roman_telugu', 'Roman Telugu (English letters)'),
-  bilingual('bilingual', 'Bilingual (తెలుగు + Roman)');
+  originalScript('original', 'Original Script'),
+  romanScript('roman', 'Roman Script'),
+  englishTranslation('english', 'English Translation'),
+  originalAndRoman('original_roman', 'Original + Roman'),
+  originalAndEnglish('original_english', 'Original + English'),
+  romanAndEnglish('roman_english', 'Roman + English');
 
   const CaptionDisplayMode(this.id, this.label);
   final String id;
   final String label;
 
-  static CaptionDisplayMode fromId(String id) =>
-      CaptionDisplayMode.values.firstWhere(
-        (m) => m.id == id,
-        orElse: () => CaptionDisplayMode.originalScript,
+  static CaptionDisplayMode fromId(String id) {
+    // Backwards-compatible aliases from Phase 1 SQLite rows
+    if (id == 'roman_telugu') return CaptionDisplayMode.romanScript;
+    if (id == 'bilingual') return CaptionDisplayMode.originalAndRoman;
+    return CaptionDisplayMode.values.firstWhere(
+      (m) => m.id == id,
+      orElse: () => CaptionDisplayMode.originalScript,
+    );
+  }
+}
+
+/// Subtitle vertical position presets for ASS export & live preview.
+enum SubtitlePosition {
+  bottom('bottom', 'Bottom', 2),
+  middle('middle', 'Middle', 5),
+  top('top', 'Top', 8);
+
+  const SubtitlePosition(this.id, this.label, this.assAlignment);
+  final String id;
+  final String label;
+  final int assAlignment;
+
+  static SubtitlePosition fromId(String id) =>
+      SubtitlePosition.values.firstWhere(
+        (p) => p.id == id,
+        orElse: () => SubtitlePosition.bottom,
+      );
+}
+
+/// Configurable subtitle font, size, color, position, box, and global timing offset.
+class SubtitleStyleSpec {
+  const SubtitleStyleSpec({
+    this.fontFamily = 'Noto Sans Telugu',
+    this.customFontPath,
+    this.fontSize = 54,
+    this.position = SubtitlePosition.bottom,
+    this.marginV = 180,
+    this.primaryColorHex = 0xFFFFFFFF,
+    this.outlineWidth = 3.5,
+    this.showBackgroundBox = false,
+    this.bold = true,
+    this.timingOffsetMs = 0,
+  });
+
+  final String fontFamily;
+  final String? customFontPath;
+  final int fontSize;
+  final SubtitlePosition position;
+  final int marginV;
+  final int primaryColorHex;
+  final double outlineWidth;
+  final bool showBackgroundBox;
+  final bool bold;
+  final int timingOffsetMs;
+
+  /// Converts ARGB int to ASS BGR hex `&H00BBGGRR`.
+  String get assPrimaryColor {
+    final r = (primaryColorHex >> 16) & 0xFF;
+    final g = (primaryColorHex >> 8) & 0xFF;
+    final b = primaryColorHex & 0xFF;
+    return '&H00${b.toRadixString(16).padLeft(2, '0')}${g.toRadixString(16).padLeft(2, '0')}${r.toRadixString(16).padLeft(2, '0')}'.toUpperCase();
+  }
+
+  SubtitleStyleSpec copyWith({
+    String? fontFamily,
+    String? customFontPath,
+    int? fontSize,
+    SubtitlePosition? position,
+    int? marginV,
+    int? primaryColorHex,
+    double? outlineWidth,
+    bool? showBackgroundBox,
+    bool? bold,
+    int? timingOffsetMs,
+  }) =>
+      SubtitleStyleSpec(
+        fontFamily: fontFamily ?? this.fontFamily,
+        customFontPath: customFontPath ?? this.customFontPath,
+        fontSize: fontSize ?? this.fontSize,
+        position: position ?? this.position,
+        marginV: marginV ?? this.marginV,
+        primaryColorHex: primaryColorHex ?? this.primaryColorHex,
+        outlineWidth: outlineWidth ?? this.outlineWidth,
+        showBackgroundBox: showBackgroundBox ?? this.showBackgroundBox,
+        bold: bold ?? this.bold,
+        timingOffsetMs: timingOffsetMs ?? this.timingOffsetMs,
+      );
+
+  Map<String, dynamic> toMap() => {
+        'font_family': fontFamily,
+        'custom_font_path': customFontPath,
+        'font_size': fontSize,
+        'position': position.id,
+        'margin_v': marginV,
+        'primary_color_hex': primaryColorHex,
+        'outline_width': outlineWidth,
+        'show_background_box': showBackgroundBox ? 1 : 0,
+        'bold': bold ? 1 : 0,
+        'timing_offset_ms': timingOffsetMs,
+      };
+
+  factory SubtitleStyleSpec.fromMap(Map<String, dynamic> map) =>
+      SubtitleStyleSpec(
+        fontFamily: map['font_family'] as String? ?? 'Noto Sans Telugu',
+        customFontPath: map['custom_font_path'] as String?,
+        fontSize: map['font_size'] as int? ?? 54,
+        position: SubtitlePosition.fromId(map['position'] as String? ?? 'bottom'),
+        marginV: map['margin_v'] as int? ?? 180,
+        primaryColorHex: map['primary_color_hex'] as int? ?? 0xFFFFFFFF,
+        outlineWidth: (map['outline_width'] as num?)?.toDouble() ?? 3.5,
+        showBackgroundBox: (map['show_background_box'] as int? ?? 0) == 1,
+        bold: (map['bold'] as int? ?? 1) == 1,
+        timingOffsetMs: map['timing_offset_ms'] as int? ?? 0,
       );
 }
 
@@ -386,8 +500,11 @@ class CaptionCue {
     required this.endMs,
     required this.text,
     this.romanTeluguText = '',
-    this.languageCode = 'te',
+    this.englishTranslation = '',
+    this.translatedText = '',
+    this.languageCode = 'auto',
     this.speaker = 'Speaker 1',
+    this.subtitleTrackId = 'main',
     this.importanceScore = 0.5,
     this.emotion = 'neutral',
     this.isHookCandidate = false,
@@ -399,22 +516,37 @@ class CaptionCue {
   final int startMs;
   final int endMs;
   final String text;
-  final String romanTeluguText;
+  final String romanTeluguText; // Romanized/transliterated text (any script)
+  final String englishTranslation; // Separate translation to English
+  final String translatedText; // User-selected non-English target translation
   final String languageCode;
   final String speaker;
+  final String subtitleTrackId;
   final double importanceScore;
   final String emotion;
   final bool isHookCandidate;
 
+  String get romanText => romanTeluguText;
+
   String displayText(CaptionDisplayMode mode) {
+    final roman = romanTeluguText.trim().isNotEmpty ? romanTeluguText.trim() : text.trim();
+    final eng = englishTranslation.trim();
     switch (mode) {
       case CaptionDisplayMode.originalScript:
         return text;
-      case CaptionDisplayMode.romanTelugu:
-        return romanTeluguText.isNotEmpty ? romanTeluguText : text;
-      case CaptionDisplayMode.bilingual:
-        if (romanTeluguText.isEmpty || romanTeluguText == text) return text;
-        return '$text\n$romanTeluguText';
+      case CaptionDisplayMode.romanScript:
+        return roman;
+      case CaptionDisplayMode.englishTranslation:
+        return eng.isNotEmpty ? eng : text;
+      case CaptionDisplayMode.originalAndRoman:
+        if (roman.isEmpty || roman == text.trim()) return text;
+        return '$text\n$roman';
+      case CaptionDisplayMode.originalAndEnglish:
+        if (eng.isEmpty || eng == text.trim()) return text;
+        return '$text\n$eng';
+      case CaptionDisplayMode.romanAndEnglish:
+        if (eng.isEmpty || eng == roman) return roman;
+        return '$roman\n$eng';
     }
   }
 
@@ -423,8 +555,11 @@ class CaptionCue {
     int? endMs,
     String? text,
     String? romanTeluguText,
+    String? englishTranslation,
+    String? translatedText,
     String? languageCode,
     String? speaker,
+    String? subtitleTrackId,
     double? importanceScore,
     String? emotion,
     bool? isHookCandidate,
@@ -437,8 +572,11 @@ class CaptionCue {
         endMs: endMs ?? this.endMs,
         text: text ?? this.text,
         romanTeluguText: romanTeluguText ?? this.romanTeluguText,
+        englishTranslation: englishTranslation ?? this.englishTranslation,
+        translatedText: translatedText ?? this.translatedText,
         languageCode: languageCode ?? this.languageCode,
         speaker: speaker ?? this.speaker,
+        subtitleTrackId: subtitleTrackId ?? this.subtitleTrackId,
         importanceScore: importanceScore ?? this.importanceScore,
         emotion: emotion ?? this.emotion,
         isHookCandidate: isHookCandidate ?? this.isHookCandidate,
@@ -452,8 +590,11 @@ class CaptionCue {
         'end_ms': endMs,
         'text': text,
         'roman_telugu_text': romanTeluguText,
+        'english_translation': englishTranslation,
+        'translated_text': translatedText,
         'language_code': languageCode,
         'speaker': speaker,
+        'subtitle_track_id': subtitleTrackId,
         'importance_score': importanceScore,
         'emotion': emotion,
         'is_hook_candidate': isHookCandidate ? 1 : 0,
@@ -467,8 +608,11 @@ class CaptionCue {
         endMs: map['end_ms'] as int? ?? 0,
         text: map['text'] as String? ?? '',
         romanTeluguText: map['roman_telugu_text'] as String? ?? '',
-        languageCode: map['language_code'] as String? ?? 'te',
+        englishTranslation: map['english_translation'] as String? ?? '',
+        translatedText: map['translated_text'] as String? ?? '',
+        languageCode: map['language_code'] as String? ?? 'auto',
         speaker: map['speaker'] as String? ?? 'Speaker 1',
+        subtitleTrackId: map['subtitle_track_id'] as String? ?? 'main',
         importanceScore: (map['importance_score'] as num?)?.toDouble() ?? 0.5,
         emotion: map['emotion'] as String? ?? 'neutral',
         isHookCandidate: (map['is_hook_candidate'] as int? ?? 0) == 1,
@@ -485,9 +629,12 @@ class EditorProject {
     this.fps = 30,
     this.resolution = ExportResolution.fullHd1080p,
     this.conceptPrompt = '',
-    this.preferredLanguage = 'te',
+    this.preferredLanguage = AppConstants.defaultSpokenLanguage,
+    this.targetTranslationLanguage = 'en',
     this.captionMode = CaptionDisplayMode.originalScript,
     this.burnCaptions = true,
+    this.subtitleStyle = const SubtitleStyleSpec(),
+    this.exportBranding = ExportBrandingOption.none,
     this.referenceAssetId,
     this.thumbnailPath,
   });
@@ -500,9 +647,12 @@ class EditorProject {
   final int fps;
   final ExportResolution resolution;
   final String conceptPrompt;
-  final String preferredLanguage; // 'te', 'en', 'auto'
+  final String preferredLanguage; // spoken language ('auto', 'en', 'te', 'hi', 'ja', etc.)
+  final String targetTranslationLanguage; // independent target translation lang
   final CaptionDisplayMode captionMode;
   final bool burnCaptions;
+  final SubtitleStyleSpec subtitleStyle;
+  final ExportBrandingOption exportBranding; // OFF by default (no unwanted watermark)
   final String? referenceAssetId;
   final String? thumbnailPath;
 
@@ -514,8 +664,11 @@ class EditorProject {
     ExportResolution? resolution,
     String? conceptPrompt,
     String? preferredLanguage,
+    String? targetTranslationLanguage,
     CaptionDisplayMode? captionMode,
     bool? burnCaptions,
+    SubtitleStyleSpec? subtitleStyle,
+    ExportBrandingOption? exportBranding,
     String? referenceAssetId,
     String? thumbnailPath,
   }) =>
@@ -529,8 +682,12 @@ class EditorProject {
         resolution: resolution ?? this.resolution,
         conceptPrompt: conceptPrompt ?? this.conceptPrompt,
         preferredLanguage: preferredLanguage ?? this.preferredLanguage,
+        targetTranslationLanguage:
+            targetTranslationLanguage ?? this.targetTranslationLanguage,
         captionMode: captionMode ?? this.captionMode,
         burnCaptions: burnCaptions ?? this.burnCaptions,
+        subtitleStyle: subtitleStyle ?? this.subtitleStyle,
+        exportBranding: exportBranding ?? this.exportBranding,
         referenceAssetId: referenceAssetId ?? this.referenceAssetId,
         thumbnailPath: thumbnailPath ?? this.thumbnailPath,
       );
@@ -545,30 +702,46 @@ class EditorProject {
         'resolution': resolution.name,
         'concept_prompt': conceptPrompt,
         'preferred_language': preferredLanguage,
+        'target_translation_language': targetTranslationLanguage,
         'caption_mode': captionMode.id,
         'burn_captions': burnCaptions ? 1 : 0,
+        'subtitle_style_json': jsonEncode(subtitleStyle.toMap()),
+        'export_branding': exportBranding.id,
         'reference_asset_id': referenceAssetId,
         'thumbnail_path': thumbnailPath,
       };
 
-  factory EditorProject.fromMap(Map<String, dynamic> map) => EditorProject(
-        id: map['id'] as String,
-        title: map['title'] as String? ?? 'Untitled Project',
-        createdAtMs: map['created_at_ms'] as int? ?? 0,
-        updatedAtMs: map['updated_at_ms'] as int? ?? 0,
-        aspectRatio:
-            VideoAspectRatio.fromId(map['aspect_ratio'] as String? ?? '9:16'),
-        fps: map['fps'] as int? ?? 30,
-        resolution: ExportResolution.values.firstWhere(
-          (e) => e.name == map['resolution'],
-          orElse: () => ExportResolution.fullHd1080p,
-        ),
-        conceptPrompt: map['concept_prompt'] as String? ?? '',
-        preferredLanguage: map['preferred_language'] as String? ?? 'te',
-        captionMode:
-            CaptionDisplayMode.fromId(map['caption_mode'] as String? ?? 'original'),
-        burnCaptions: (map['burn_captions'] as int? ?? 1) == 1,
-        referenceAssetId: map['reference_asset_id'] as String?,
-        thumbnailPath: map['thumbnail_path'] as String?,
-      );
+  factory EditorProject.fromMap(Map<String, dynamic> map) {
+    final styleJson = map['subtitle_style_json'] as String? ?? '{}';
+    final styleMap = jsonDecode(styleJson) as Map<String, dynamic>;
+    final brandingId = map['export_branding'] as String? ?? 'none';
+    return EditorProject(
+      id: map['id'] as String,
+      title: map['title'] as String? ?? 'Untitled Project',
+      createdAtMs: map['created_at_ms'] as int? ?? 0,
+      updatedAtMs: map['updated_at_ms'] as int? ?? 0,
+      aspectRatio:
+          VideoAspectRatio.fromId(map['aspect_ratio'] as String? ?? '9:16'),
+      fps: map['fps'] as int? ?? 30,
+      resolution: ExportResolution.values.firstWhere(
+        (e) => e.name == map['resolution'],
+        orElse: () => ExportResolution.fullHd1080p,
+      ),
+      conceptPrompt: map['concept_prompt'] as String? ?? '',
+      preferredLanguage:
+          map['preferred_language'] as String? ?? AppConstants.defaultSpokenLanguage,
+      targetTranslationLanguage:
+          map['target_translation_language'] as String? ?? 'en',
+      captionMode:
+          CaptionDisplayMode.fromId(map['caption_mode'] as String? ?? 'original'),
+      burnCaptions: (map['burn_captions'] as int? ?? 1) == 1,
+      subtitleStyle: SubtitleStyleSpec.fromMap(styleMap),
+      exportBranding: ExportBrandingOption.values.firstWhere(
+        (b) => b.id == brandingId,
+        orElse: () => ExportBrandingOption.none,
+      ),
+      referenceAssetId: map['reference_asset_id'] as String?,
+      thumbnailPath: map['thumbnail_path'] as String?,
+    );
+  }
 }

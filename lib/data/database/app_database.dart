@@ -2,8 +2,11 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../../core/constants/app_constants.dart';
 
-/// Singleton SQLite database manager for KalaCut AI.
-/// Supports injectable Database instance / in-memory factory for automated testing.
+/// Singleton SQLite database manager for Steeve Flashedits.
+///
+/// Upgrade safety: keeps `AppConstants.dbName` (`kalacut_ai.db`) and performs
+/// non-destructive v1 -> v2 schema migrations so existing Phase 1 user projects
+/// and edits are preserved intact.
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
@@ -21,6 +24,7 @@ class AppDatabase {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: createSchema,
+      onUpgrade: upgradeSchema,
     );
     return _db!;
   }
@@ -46,9 +50,12 @@ class AppDatabase {
         fps INTEGER NOT NULL DEFAULT 30,
         resolution TEXT NOT NULL DEFAULT 'fullHd1080p',
         concept_prompt TEXT NOT NULL DEFAULT '',
-        preferred_language TEXT NOT NULL DEFAULT 'te',
+        preferred_language TEXT NOT NULL DEFAULT 'auto',
+        target_translation_language TEXT NOT NULL DEFAULT 'en',
         caption_mode TEXT NOT NULL DEFAULT 'original',
         burn_captions INTEGER NOT NULL DEFAULT 1,
+        subtitle_style_json TEXT NOT NULL DEFAULT '{}',
+        export_branding TEXT NOT NULL DEFAULT 'none',
         reference_asset_id TEXT,
         thumbnail_path TEXT
       )
@@ -130,8 +137,11 @@ class AppDatabase {
         end_ms INTEGER NOT NULL,
         text TEXT NOT NULL,
         roman_telugu_text TEXT NOT NULL DEFAULT '',
-        language_code TEXT NOT NULL DEFAULT 'te',
+        english_translation TEXT NOT NULL DEFAULT '',
+        translated_text TEXT NOT NULL DEFAULT '',
+        language_code TEXT NOT NULL DEFAULT 'auto',
         speaker TEXT NOT NULL DEFAULT 'Speaker 1',
+        subtitle_track_id TEXT NOT NULL DEFAULT 'main',
         importance_score REAL NOT NULL DEFAULT 0.5,
         emotion TEXT NOT NULL DEFAULT 'neutral',
         is_hook_candidate INTEGER NOT NULL DEFAULT 0,
@@ -208,10 +218,57 @@ class AppDatabase {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+
     await db.execute('CREATE INDEX idx_assets_project ON media_assets(project_id)');
     await db.execute('CREATE INDEX idx_tracks_project ON tracks(project_id)');
     await db.execute('CREATE INDEX idx_clips_project ON clips(project_id)');
     await db.execute('CREATE INDEX idx_captions_project ON captions(project_id)');
     await db.execute('CREATE INDEX idx_exports_project ON export_jobs(project_id)');
+  }
+
+  /// Safe non-destructive v1 -> v2 upgrade preserving all existing projects & data.
+  static Future<void> upgradeSchema(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      Future<void> safeAlter(String sql) async {
+        try {
+          await db.execute(sql);
+        } catch (_) {}
+      }
+
+      await safeAlter(
+        "ALTER TABLE projects ADD COLUMN target_translation_language TEXT NOT NULL DEFAULT 'en'",
+      );
+      await safeAlter(
+        "ALTER TABLE projects ADD COLUMN subtitle_style_json TEXT NOT NULL DEFAULT '{}'",
+      );
+      await safeAlter(
+        "ALTER TABLE projects ADD COLUMN export_branding TEXT NOT NULL DEFAULT 'none'",
+      );
+      await safeAlter(
+        "ALTER TABLE captions ADD COLUMN english_translation TEXT NOT NULL DEFAULT ''",
+      );
+      await safeAlter(
+        "ALTER TABLE captions ADD COLUMN translated_text TEXT NOT NULL DEFAULT ''",
+      );
+      await safeAlter(
+        "ALTER TABLE captions ADD COLUMN subtitle_track_id TEXT NOT NULL DEFAULT 'main'",
+      );
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        )
+      ''');
+    }
   }
 }

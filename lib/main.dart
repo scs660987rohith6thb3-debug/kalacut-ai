@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
-import 'presentation/screens/home_screen.dart';
+import 'presentation/screens/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,13 +15,15 @@ void main() async {
   runApp(
     ProviderScope(
       retry: (retryCount, error) => null,
-      child: const KalaCutApp(),
+      child: const SteeveFlasheditsApp(),
     ),
   );
 }
 
-class KalaCutApp extends StatelessWidget {
-  const KalaCutApp({super.key});
+class SteeveFlasheditsApp extends StatelessWidget {
+  const SteeveFlasheditsApp({super.key, this.homeOverride});
+
+  final Widget? homeOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +31,7 @@ class KalaCutApp extends StatelessWidget {
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
-      home: const HomeScreen(),
+      home: homeOverride ?? const SplashScreen(),
     );
   }
 }

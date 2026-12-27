@@ -1,82 +1,81 @@
-# KalaCut AI — Offline-First AI Video Editor (Android & iOS)
+# Steeve Flashedits — Global Offline-First AI Video Editor
 
-**100% Free at launch • Zero Subscriptions • Offline-First • Telugu AI Intelligence • Strict Audio Preservation**
+**Official Product Name:** Steeve Flashedits  
+**Developer:** Developed By Steeve Rohith  
+**Version:** `2.0.0+2` • Android First • iOS Ready • **100% Free at Launch (Zero Subscriptions)**
 
-Built with **Flutter 3.50 / Dart 3.14**, **Riverpod 3**, **SQLite (`sqflite`)**, **FFmpeg 9.1 Full GPL (`ffmpeg_kit_flutter_new`)**, **Silero VAD ONNX (`sherpa_onnx`)**, **Whisper.cpp (`whisper_ggml_plus`)**, and **on-device ML Kit Face & Expression Tracking**.
+Built with **Flutter 3.50 / Dart 3.14**, **Riverpod 3**, **SQLite (`sqflite` v2 non-destructive schema)**, **FFmpeg 9.1 Full GPL (`ffmpeg_kit_flutter_new`)**, **Silero VAD ONNX (`sherpa_onnx`)**, **Whisper.cpp (`whisper_ggml_plus`)**, and **on-device ML Kit Face & Expression Tracking**.
 
-## Key Capabilities
+## Key Features
 
-1. **Offline-First Architecture (Zero Mandatory Cloud)**
-   - Bundled assets shipped inside the app:
-     - `assets/models/silero_vad.onnx` (2.2 MB, SHA-256 verified)
-     - `assets/fonts/NotoSansTelugu-Regular.ttf` (offline Telugu script UI & burned-in FFmpeg `libass` captions)
-     - 6 × 17³ cinematic 3D `.cube` LUTs (`vibrant_andhra`, `teal_orange`, `warm_cinema`, `moody_noir`, `vintage_film`, `clean_daylight`)
-   - Local SQLite persistence for projects, media assets, multi-track timelines, clips, captions, audio policies, AI analysis reports, hooks, and export history.
-   - Modular `FeatureAccessPolicy` interface (`LaunchFreeAccessPolicy`) unlocks every feature at launch with zero subscriptions while staying clean for future optional monetization.
+1. **Global Multilingual Intelligence (English-First UI)**
+   - English is the default interface language, independent of spoken dialogue, Romanization, and subtitle translation languages.
+   - Supports **Auto-Detect** and **21 listed languages** (English, Telugu, Hindi, Tamil, Kannada, Malayalam, Bengali, Marathi, Gujarati, Punjabi, Urdu, Japanese, Chinese, Korean, Arabic, French, Spanish, German, Portuguese, Italian, Russian) plus any other language supported by installed multilingual Whisper.cpp models.
+   - Supports code-switching and mixed-language audio with honest per-script capability notes.
 
-2. **Intelligent Audio Editing & Strict Preservation (`AudioPolicyGuard`)**
-   - Original dialogue is **never** automatically removed, muted, replaced, or modified.
-   - Parses per-video rules cleanly, e.g.:
-     - *"Video 1: Preserve original audio."*
-     - *"Video 2: Keep original dialogue but replace background music."*
-   - Raises a mandatory `AudioClarificationDialog` whenever audio intent is ambiguous or destructive before editing or exporting.
-   - Separate track volume, fade-in, fade-out, `afftdn` noise reduction, and per-video BGM replacement/mixing.
+2. **Universal Romanization Engine (Transliteration ≠ Translation)**
+   - Modular engine ([`universal_romanization_engine.dart`](lib/domain/services/universal_romanization_engine.dart)):
+     - Telugu: `నమస్కారం` → `Namaskaram`
+     - Hindi / Marathi: `नमस्ते` → `Namaste`
+     - Tamil: `வணக்கம்` → `Vanakkam`
+     - Kannada: `ನಮಸ್ಕಾರ` → `Namaskara`
+     - Malayalam: `നമസ്കാരം` → `Namaskaram`
+     - Bengali: `নমস্কার` → `Namaskar`
+     - Gujarati: `નમસ્તે` → `Namaste`
+     - Punjabi: `ਸਤ ਸ੍ਰੀ ਅਕਾਲ` → `Sat sri akal`
+     - Arabic: `مرحبا` → `Marhaban`
+     - Japanese Hiragana/Katakana: `こんにちは` → `Konnichiwa` (unseen Kanji preserved & noted honestly)
+     - Korean Hangul algorithmic decomposition: `안녕하세요` → `Annyeonghaseyo`
+     - Chinese Hanzi: honestly reported as requiring an external Unihan/Pinyin dictionary (never fabricated).
 
-3. **Telugu AI Intelligence (`TeluguIntelligenceEngine`)**
-   - Offline Whisper.cpp (`whisper_ggml_plus`) transcription with Telugu (`te`), Auto-Detect, and English (`en`) modes — supports importing local `ggml-*.bin` models or optional one-time download (Tiny / Base / Small / Medium).
-   - Andhra Telugu conversational Romanization (`నమస్కారం అందరికీ!` → `Namaskaram andariki!`, `ఏంటి ఎలా ఉన్నారు?` → `enti ela unnaru?`).
-   - Toggle captions between **Original Telugu Script**, **Roman Telugu (English letters)**, and **Bilingual**.
-   - Export UTF-8 `.srt` subtitles or burn styled `.ass` subtitles into 1080p MP4s using bundled Noto Sans Telugu.
+3. **Separate Multilingual Translation & Subtitle Studio**
+   - Strictly separate [`OfflineTranslationEngine`](lib/domain/services/translation_engine.dart) + Whisper.cpp speech-to-English translation (`isTranslate: true`).
+   - All **6 subtitle display modes**:
+     1. Original Script
+     2. Roman Script
+     3. English Translation
+     4. Original + Roman
+     5. Original + English
+     6. Roman + English
+   - SRT & styled ASS export, custom font support (preserving bundled `NotoSansTelugu-Regular.ttf`), position (Top/Middle/Bottom), size, background box, outline, global timing offset (±250ms), and burned-in FFmpeg `libass` export.
 
-4. **AI Director & Content-Grounded Two-Hook Engine**
-   - Analyses imported footage: Silero VAD speech/silence segments, DSP onset-flux BPM & beat markers, FFmpeg `scdet` scene changes, and ML Kit face/smile/emotion tracking.
-   - Optional reference video pacing, BPM, and LUT style matching.
-   - Generates **Hook 1 (Scroll Stopper)** and **Hook 2 (Curiosity Bridge)** grounded directly in real detected dialogue & scene peaks — never generic templates.
-   - Every generated edit (cuts, transitions, captions, color grade, audio tracks, hooks) stays fully editable with full undo/redo.
+4. **Strict Audio Preservation (`AudioPolicyGuard`)**
+   - Original dialogue is **never** automatically deleted, muted, or replaced.
+   - Enforces per-video rules (e.g., *"Video 1: Preserve original audio. Video 2: Keep original dialogue but replace background music."*) and blocks ambiguous/destructive edits with a mandatory clarification modal.
+   - Separate audio tracks, volume, fade-in/fade-out, `afftdn` noise reduction, and BGM mixing.
 
-5. **Professional Editing Skills & 1080p Export**
-   - Automatic silence removal, smart cuts, scene detection, beat synchronization, cinematic FFmpeg `xfade` transitions, Smart 9:16 reframing with EMA-smoothed face tracking, audio enhancement & noise reduction, 3D LUT + parametric color grading.
-   - Supports **9:16**, **16:9**, **1:1**, **4:5**, and **21:9** aspect ratios at **720p**, **1080p Full HD**, and **4K UHD** (24 / 30 / 60 fps) with Android `h264_mediacodec` / iOS `h264_videotoolbox` hardware acceleration and automatic `libx264` fallback.
+5. **Professional Multi-Track Editor & AI Director**
+   - Aspects: **9:16**, **16:9**, **1:1**, **4:5**, **21:9**.
+   - Resolutions: **720p**, **1080p Full HD**, **4K UHD** at **24 / 30 / 60 fps**.
+   - Async FFmpeg export with **live `%` progress**, **cancellation**, partial-file cleanup, **crash recovery**, **no watermark by default** (opt-in attribution only), and RAM profiles (`4GB`, `6GB`, `8GB+`).
+   - AI Director + content-grounded Two-Hook Engine (Hook 1 Scroll Stopper + Hook 2 Curiosity Bridge) + undo/redo.
 
-## Project Layout
+6. **Offline-First AI Model Manager**
+   - Bundled `silero_vad.onnx` (2.2 MB, SHA-256 verified), `NotoSansTelugu-Regular.ttf`, and 6 cinematic 3D `.cube` LUTs.
+   - Local `.bin` model import, resumable HTTP `Range` downloads with automatic retries, SHA-256 verification, model deletion, and storage meter.
 
-```text
-lib/
-├── core/               # Aspect ratios, launch-free policy, studio dark theme, timecode utils
-├── domain/
-│   ├── models/         # Audio policies, timeline/track/clip/caption/hook/analysis models
-│   └── services/       # Pure engines: AudioPolicyGuard, TeluguIntelligence, VadSilence, BeatDetection, SmartReframe, TwoHook, AiDirector, FfmpegCommandBuilder, ColorGradePresets
-├── data/
-│   ├── database/       # SQLite schema & CRUD repository (sqflite + sqflite_common_ffi tests)
-│   └── services/       # Platform integrations: FFmpeg, Silero VAD ONNX, Whisper.cpp, ML Kit Vision, Model/Asset manager
-├── state/              # Riverpod 3 Notifier/AsyncNotifier controllers with undo/redo & DB persistence
-└── presentation/
-    ├── screens/        # Home, Editor, AI Director, Telugu Captions, Audio Studio, Export Studio, AI Models
-    └── widgets/        # Live PreviewPlayer, MultiTrackTimelineView, AudioClarificationDialog, Color/Transition/Clip sheets
-```
+## Documentation
+- [Technical Audit Report (Phase 2)](docs/TECHNICAL_AUDIT_PHASE2.md)
+- [Cross-Platform iOS Readiness Report](docs/IOS_READINESS_REPORT.md)
+- [QA & Release Checklist](docs/QA_AND_RELEASE_CHECKLIST.md)
 
-## Verification
+## Upgrade Safety
+- Existing Android `applicationId` (`com.kalacut.ai`) and SQLite filename (`kalacut_ai.db`) are **preserved** with non-destructive schema migration (`v1 → v2`) so Phase 1 installations keep all projects and edits intact.
 
-Run analyzer and automated tests (includes **real end-to-end FFmpeg 1080×1920 & 1920×1080 MP4 export** with `xfade`, 3D LUT, Telugu ASS burning, and strict audio preservation):
+## Build & Verify
 
 ```bash
 flutter analyze --no-fatal-infos
-flutter test -r expanded
-```
+flutter test -r compact
 
-## Build for Android
-
-```bash
+# Android Release APK (arm64-v8a)
 flutter build apk --release --target-platform android-arm64
+
+# Android App Bundle (.aab) for Play Store
+flutter build appbundle --release --target-platform android-arm64
 ```
 
-Output APK: `build/app/outputs/flutter-apk/app-release.apk`
+For production signing, copy `android/key.properties.example` to `android/key.properties` locally (never commit keystores or passwords).
 
-## Preparing iOS Build Later (on macOS + Xcode)
-
-`ios/Runner/Info.plist` already contains the required photo library, export, and optional microphone usage descriptions. On macOS:
-
-```bash
-cd ios && pod install
-cd .. && flutter build ios --release
-```
+---
+*Developed By Steeve Rohith • Steeve Flashedits*

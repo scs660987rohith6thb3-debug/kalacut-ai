@@ -147,7 +147,7 @@ class EditorScreen extends ConsumerWidget {
                     ),
                     _ribbonButton(
                       icon: Icons.subtitles_rounded,
-                      label: 'తెలుగు Captions',
+                      label: 'Captions',
                       color: AppColors.cyan,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const CaptionsScreen()),

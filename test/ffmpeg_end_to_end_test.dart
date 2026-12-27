@@ -72,7 +72,7 @@ void main() {
       ],
       playResX: 1080,
       playResY: 1920,
-      mode: CaptionDisplayMode.bilingual,
+      mode: CaptionDisplayMode.originalAndRoman,
     );
     await File(assPath).writeAsString(ass);
   });

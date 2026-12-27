@@ -10,7 +10,8 @@ import '../../domain/models/analysis_and_director_models.dart';
 import '../../domain/services/color_grade_presets.dart';
 
 /// Materializes bundled offline assets (Silero VAD ONNX, Noto Sans Telugu font, 6x 3D .cube LUTs)
-/// into app documents storage, verifies integrity, and manages optional local/downloaded Whisper.cpp models.
+/// into app documents storage, verifies SHA-256 integrity, and manages optional local/downloaded
+/// Whisper.cpp multilingual models with HTTP Range resume, retries, and storage management.
 class ModelAndAssetService {
   ModelAndAssetService();
 
@@ -27,7 +28,7 @@ class ModelAndAssetService {
       isInstalled: true,
       sha256: AppConstants.sileroVadSha256,
       description:
-          'Bundled inside APK for instant 100% offline speech/silence detection and dialogue protection.',
+          'Bundled inside APK for instant 100% offline speech/silence detection across all languages and dialogue protection.',
     ),
     OfflineModelInfo(
       id: 'whisper_tiny',
@@ -35,10 +36,10 @@ class ModelAndAssetService {
       engine: 'whisper_ggml',
       fileName: 'ggml-tiny.bin',
       sizeLabel: '75 MB',
-      teluguQuality: 'Basic',
+      teluguQuality: 'Basic (Best for 4GB RAM / English)',
       downloadUrl: AppConstants.whisperTinyUrl,
       description:
-          'Fastest on-device transcription for low-RAM phones. Best for quick English/mixed drafts.',
+          'Fastest on-device transcription for 4GB RAM devices. Good for English & quick multilingual drafts.',
     ),
     OfflineModelInfo(
       id: 'whisper_base',
@@ -46,21 +47,21 @@ class ModelAndAssetService {
       engine: 'whisper_ggml',
       fileName: 'ggml-base.bin',
       sizeLabel: '142 MB',
-      teluguQuality: 'Good',
+      teluguQuality: 'Good (Global Balanced)',
       downloadUrl: AppConstants.whisperBaseUrl,
       description:
-          'Balanced speed & accuracy for spoken Telugu, Andhra accents, and bilingual reels.',
+          'Balanced speed & accuracy for 99+ Whisper languages including English, Telugu, Hindi, Tamil, Japanese, Arabic, and more.',
     ),
     OfflineModelInfo(
       id: 'whisper_small',
-      name: 'Whisper.cpp Small (Recommended for Telugu)',
+      name: 'Whisper.cpp Small (Recommended)',
       engine: 'whisper_ggml',
       fileName: 'ggml-small.bin',
       sizeLabel: '466 MB',
-      teluguQuality: 'High (Recommended)',
+      teluguQuality: 'High (Recommended Global + Indic)',
       downloadUrl: AppConstants.whisperSmallUrl,
       description:
-          'Strong Andhra Telugu pronunciation accuracy and natural sentence punctuation completely offline.',
+          'Strong offline accuracy for Telugu, Hindi, Tamil, Kannada, Malayalam, Urdu, Japanese, Korean, French, Spanish, and code-switching.',
     ),
     OfflineModelInfo(
       id: 'whisper_medium',
@@ -68,13 +69,14 @@ class ModelAndAssetService {
       engine: 'whisper_ggml',
       fileName: 'ggml-medium.bin',
       sizeLabel: '1.5 GB',
-      teluguQuality: 'Studio Best',
+      teluguQuality: 'Studio Best (8GB+ RAM)',
       downloadUrl: AppConstants.whisperMediumUrl,
       description:
-          'Highest offline Telugu transcription quality for flagship devices with 8GB+ RAM.',
+          'Highest offline multilingual accuracy and speech-to-English translation quality for flagship 8GB+ RAM devices.',
     ),
   ];
 
+  // Preserves existing directory names so Phase 1 -> Phase 2 upgrades keep installed models.
   Future<Directory> getModelsDirectory() async {
     final doc = await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(doc.path, 'kalacut_models'));
@@ -162,12 +164,42 @@ class ModelAndAssetService {
     return out;
   }
 
+  /// Calculates total disk space occupied by installed models & partial downloads.
+  Future<int> totalModelsStorageBytes() async {
+    final dir = await getModelsDirectory();
+    if (!await dir.exists()) return 0;
+    int total = 0;
+    for (final entity in dir.listSync()) {
+      if (entity is File) {
+        total += await entity.length();
+      }
+    }
+    return total;
+  }
+
+  /// Computes SHA-256 hex digest of any local file for verification.
+  Future<String> computeFileSha256(String filePath) async {
+    final file = File(filePath);
+    final digest = await sha256.bind(file.openRead()).first;
+    return digest.toString();
+  }
+
   /// Verifies SHA-256 of the bundled Silero VAD ONNX model.
   Future<bool> verifySileroVadIntegrity(String filePath) async {
     final file = File(filePath);
     if (!await file.exists()) return false;
-    final digest = await sha256.bind(file.openRead()).first;
-    return digest.toString() == AppConstants.sileroVadSha256;
+    final actual = await computeFileSha256(filePath);
+    return actual == AppConstants.sileroVadSha256;
+  }
+
+  /// Deletes a downloaded/imported non-bundled Whisper model to free device storage.
+  Future<void> deleteModel(OfflineModelInfo model) async {
+    if (model.isBundled) return;
+    final dir = await getModelsDirectory();
+    final dest = File(p.join(dir.path, model.fileName));
+    final part = File('${dest.path}.part');
+    if (await dest.exists()) await dest.delete();
+    if (await part.exists()) await part.delete();
   }
 
   /// Allows importing a user-supplied offline `.bin` Whisper model without any internet.
@@ -181,48 +213,81 @@ class ModelAndAssetService {
     return target.copyWith(isInstalled: true, localPath: destPath);
   }
 
-  /// Optional one-time download of a free open-source Whisper.cpp GGML model.
-  /// Never required at launch or during normal offline editing.
+  /// Optional one-time download of a free open-source Whisper.cpp GGML model
+  /// with HTTP `Range` resume support on `.part` files and automatic retry.
   Future<OfflineModelInfo> downloadModelOnce({
     required OfflineModelInfo model,
     required void Function(double progress) onProgress,
+    int maxAttempts = 3,
   }) async {
     if (model.downloadUrl.isEmpty) {
       throw StateError('${model.name} is already bundled offline.');
     }
     final dir = await getModelsDirectory();
     final destPath = p.join(dir.path, model.fileName);
-    final tempPath = '$destPath.part';
+    final partFile = File('$destPath.part');
 
-    final client = http.Client();
-    try {
-      final req = http.Request('GET', Uri.parse(model.downloadUrl));
-      final resp = await client.send(req);
-      if (resp.statusCode != 200) {
-        throw HttpException('Download failed with HTTP ${resp.statusCode}');
-      }
-      final total = resp.contentLength ?? 0;
-      int received = 0;
-      final sink = File(tempPath).openWrite();
-      await for (final chunk in resp.stream) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (total > 0) {
-          onProgress((received / total).clamp(0.0, 1.0));
+    Object? lastError;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      final client = http.Client();
+      try {
+        final existingBytes =
+            await partFile.exists() ? await partFile.length() : 0;
+        final req = http.Request('GET', Uri.parse(model.downloadUrl));
+        if (existingBytes > 0) {
+          req.headers['Range'] = 'bytes=$existingBytes-';
         }
+
+        final resp = await client.send(req);
+        if (resp.statusCode != 200 && resp.statusCode != 206) {
+          throw HttpException('Download failed with HTTP ${resp.statusCode}');
+        }
+
+        final isResuming = resp.statusCode == 206 && existingBytes > 0;
+        final contentLen = resp.contentLength ?? 0;
+        final totalBytes =
+            isResuming ? existingBytes + contentLen : contentLen;
+        int received = isResuming ? existingBytes : 0;
+
+        final sink = partFile.openWrite(
+          mode: isResuming ? FileMode.append : FileMode.write,
+        );
+        try {
+          await for (final chunk in resp.stream) {
+            sink.add(chunk);
+            received += chunk.length;
+            if (totalBytes > 0) {
+              onProgress((received / totalBytes).clamp(0.0, 1.0));
+            }
+          }
+          await sink.flush();
+        } finally {
+          await sink.close();
+        }
+
+        if (model.sha256 != null && model.sha256!.isNotEmpty) {
+          final actual = await computeFileSha256(partFile.path);
+          if (actual != model.sha256) {
+            await partFile.delete();
+            throw const FormatException('SHA-256 checksum mismatch on downloaded model.');
+          }
+        }
+
+        await partFile.rename(destPath);
+        onProgress(1.0);
+        return model.copyWith(isInstalled: true, localPath: destPath);
+      } catch (e) {
+        lastError = e;
+        debugPrint('Model download attempt $attempt/$maxAttempts failed: $e');
+        if (attempt < maxAttempts) {
+          await Future<void>.delayed(Duration(seconds: attempt * 2));
+        }
+      } finally {
+        client.close();
       }
-      await sink.flush();
-      await sink.close();
-      await File(tempPath).rename(destPath);
-      onProgress(1.0);
-      return model.copyWith(isInstalled: true, localPath: destPath);
-    } catch (e) {
-      debugPrint('Model download failed: $e');
-      if (await File(tempPath).exists()) await File(tempPath).delete();
-      rethrow;
-    } finally {
-      client.close();
     }
+
+    throw lastError ?? const HttpException('Model download failed after retries.');
   }
 }
 

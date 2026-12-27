@@ -74,7 +74,7 @@ class _AiDirectorScreenState extends ConsumerState<AiDirectorScreen> {
                   maxLines: 3,
                   decoration: const InputDecoration(
                     hintText:
-                        'e.g., Fast viral Telugu reel about Vizag street food with warm golden cinema colors and energetic beat cuts…',
+                        'e.g., Fast viral travel reel with warm golden cinema colors, energetic beat cuts, and preserved original dialogue…',
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -83,9 +83,9 @@ class _AiDirectorScreenState extends ConsumerState<AiDirectorScreen> {
                   runSpacing: 6,
                   children: [
                     _quickPreset('Fast viral reel', () => _conceptCtrl.text = 'Fast viral reel with punchy beat cuts'),
-                    _quickPreset('Warm Andhra story', () => _conceptCtrl.text = 'Warm emotional Andhra family vlog story'),
+                    _quickPreset('Warm story vlog', () => _conceptCtrl.text = 'Warm emotional family travel vlog story'),
                     _quickPreset('Cinematic thriller', () => _conceptCtrl.text = 'Cinematic dramatic thriller with moody noir tone'),
-                    _quickPreset('Clean talk/review', () => _conceptCtrl.text = 'Clean documentary review preserving Telugu dialogue'),
+                    _quickPreset('Clean talk/review', () => _conceptCtrl.text = 'Clean documentary review preserving original dialogue'),
                   ],
                 ),
               ],

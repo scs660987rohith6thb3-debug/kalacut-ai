@@ -1,7 +1,7 @@
 name: kalacut_ai
-description: "KalaCut AI — Offline-first AI Video Editor for Android and iOS with Telugu AI Intelligence, Two-Hook Engine, and Strict Audio Preservation."
+description: "Steeve Flashedits (Developed By Steeve Rohith) — Global Offline-First AI Video Editor for Android & iOS with Multilingual Whisper.cpp, Universal Romanization, Translation Studio, Two-Hook Engine, and Strict Audio Preservation."
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ^3.14.0

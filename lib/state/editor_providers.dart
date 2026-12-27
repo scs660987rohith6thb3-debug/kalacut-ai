@@ -23,10 +23,17 @@ import '../domain/services/color_grade_presets.dart';
 import '../domain/services/ffmpeg_command_builder.dart';
 import '../domain/services/smart_reframe_engine.dart';
 import '../domain/services/telugu_intelligence.dart';
+import '../domain/services/translation_engine.dart';
 import '../domain/services/two_hook_engine.dart';
+import '../domain/services/universal_romanization_engine.dart';
 import '../domain/services/vad_silence_engine.dart';
+import '../platform/media_platform_bridge.dart';
 
 // --- Core DI Providers ---
+
+final mediaPlatformBridgeProvider = Provider<MediaPlatformBridge>(
+  (_) => const DefaultMediaPlatformBridge(),
+);
 
 final featureAccessProvider = Provider<FeatureAccessPolicy>(
   (_) => const LaunchFreeAccessPolicy(),
@@ -41,7 +48,10 @@ final ffmpegCommandBuilderProvider = Provider<FfmpegCommandBuilder>(
 );
 
 final ffmpegServiceProvider = Provider<FfmpegService>(
-  (ref) => FfmpegService(builder: ref.watch(ffmpegCommandBuilderProvider)),
+  (ref) => FfmpegService(
+    builder: ref.watch(ffmpegCommandBuilderProvider),
+    platformBridge: ref.watch(mediaPlatformBridgeProvider),
+  ),
 );
 
 final vadSilenceEngineProvider = Provider<VadSilenceEngine>(
@@ -56,8 +66,18 @@ final beatDetectionEngineProvider = Provider<BeatDetectionEngine>(
   (_) => const BeatDetectionEngine(),
 );
 
+final universalRomanizerProvider = Provider<UniversalRomanizationEngine>(
+  (_) => const UniversalRomanizationEngine(),
+);
+
+final translationEngineProvider = Provider<OfflineTranslationEngine>(
+  (_) => const OfflineTranslationEngine(),
+);
+
 final teluguEngineProvider = Provider<TeluguIntelligenceEngine>(
-  (_) => const TeluguIntelligenceEngine(),
+  (ref) => TeluguIntelligenceEngine(
+    romanizer: ref.watch(universalRomanizerProvider),
+  ),
 );
 
 final audioPolicyGuardProvider = Provider<AudioPolicyGuard>(
@@ -94,6 +114,35 @@ final whisperServiceProvider = Provider<WhisperService>(
 final modelAndAssetServiceProvider = Provider<ModelAndAssetService>(
   (_) => ModelAndAssetService(),
 );
+
+// --- Device RAM Profile (4GB / 6GB / 8GB+) ---
+
+final ramProfileProvider =
+    NotifierProvider<RamProfileController, RenderMemoryProfile>(
+  RamProfileController.new,
+);
+
+class RamProfileController extends Notifier<RenderMemoryProfile> {
+  @override
+  RenderMemoryProfile build() {
+    _hydrate();
+    return RenderMemoryProfile.balanced6gb;
+  }
+
+  Future<void> _hydrate() async {
+    final saved =
+        await ref.read(projectRepositoryProvider).getSetting('ram_profile');
+    if (!ref.mounted || saved == null) return;
+    state = RenderMemoryProfile.fromId(saved);
+  }
+
+  Future<void> setProfile(RenderMemoryProfile profile) async {
+    state = profile;
+    await ref
+        .read(projectRepositoryProvider)
+        .setSetting('ram_profile', profile.id);
+  }
+}
 
 // --- Bundled offline assets bootstrap ---
 
@@ -137,6 +186,12 @@ class OfflineModelsController extends AsyncNotifier<List<OfflineModelInfo>> {
     if (!ref.mounted) return;
     await refresh();
   }
+
+  Future<void> deleteModel(OfflineModelInfo target) async {
+    await ref.read(modelAndAssetServiceProvider).deleteModel(target);
+    if (!ref.mounted) return;
+    await refresh();
+  }
 }
 
 // --- Projects List ---
@@ -155,13 +210,13 @@ class ProjectsListController extends AsyncNotifier<List<EditorProject>> {
   Future<EditorProject> createProject({
     required String title,
     VideoAspectRatio aspectRatio = VideoAspectRatio.vertical9x16,
-    String preferredLanguage = 'te',
+    String preferredLanguage = AppConstants.defaultSpokenLanguage,
   }) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final projectId = const Uuid().v4();
     final project = EditorProject(
       id: projectId,
-      title: title.trim().isEmpty ? 'Untitled Telugu Edit' : title.trim(),
+      title: title.trim().isEmpty ? 'Untitled Steeve Edit' : title.trim(),
       createdAtMs: now,
       updatedAtMs: now,
       aspectRatio: aspectRatio,
@@ -215,7 +270,7 @@ class ProjectsListController extends AsyncNotifier<List<EditorProject>> {
         id: const Uuid().v4(),
         projectId: projectId,
         type: TrackType.captions,
-        label: 'Telugu Captions',
+        label: 'Captions',
         orderIndex: 5,
       ),
     ];
@@ -529,6 +584,9 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
     CaptionDisplayMode? captionMode,
     bool? burnCaptions,
     String? preferredLanguage,
+    String? targetTranslationLanguage,
+    SubtitleStyleSpec? subtitleStyle,
+    ExportBrandingOption? exportBranding,
     String? conceptPrompt,
   }) async {
     final proj = state.project;
@@ -540,6 +598,9 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
       captionMode: captionMode,
       burnCaptions: burnCaptions,
       preferredLanguage: preferredLanguage,
+      targetTranslationLanguage: targetTranslationLanguage,
+      subtitleStyle: subtitleStyle,
+      exportBranding: exportBranding,
       conceptPrompt: conceptPrompt,
       updatedAtMs: DateTime.now().millisecondsSinceEpoch,
     );
@@ -858,7 +919,8 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
       hasDialogue: hasDialogue,
       hasBackgroundMusic: hasBgm,
       hasSfx: hasSfx,
-      detectedLanguage: state.project?.preferredLanguage ?? 'te',
+      detectedLanguage:
+          state.project?.preferredLanguage ?? AppConstants.defaultSpokenLanguage,
       reframeKeyframes: keyframes,
       avgCutDurationMs: avgCutMs,
       suggestedLut: bpm >= 124 ? 'teal_orange.cube' : 'vibrant_andhra.cube',
@@ -1069,6 +1131,7 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
   Future<TranscriptionResult> runOfflineTranscription({
     required String language,
     required OfflineModelInfo modelInfo,
+    bool translateToEnglish = false,
   }) async {
     final proj = state.project;
     if (proj == null) {
@@ -1089,9 +1152,12 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
       );
     }
 
+    final ramProfile = ref.read(ramProfileProvider);
     state = state.copyWith(
       isBusy: true,
-      busyLabel: 'Transcribing offline (${language.toUpperCase()})…',
+      busyLabel: translateToEnglish
+          ? 'Translating speech to English offline…'
+          : 'Transcribing offline (${language.toUpperCase()})…',
     );
     try {
       final bundled = await ref.read(bundledAssetsProvider.future);
@@ -1103,6 +1169,7 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
 
       final allCues = <CaptionCue>[];
       int offsetMs = 0;
+      String? limitation;
 
       for (final v in videos) {
         final res = await ref.read(whisperServiceProvider).transcribeOffline(
@@ -1112,12 +1179,15 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
               modelPath: modelPath,
               model: whisperModel,
               language: language,
+              translateToEnglish: translateToEnglish,
+              threads: ramProfile.whisperThreads,
               sileroVadModelPath: bundled.sileroVadPath,
             );
         if (!res.success) {
           if (ref.mounted) state = state.copyWith(isBusy: false, busyLabel: '');
           return res;
         }
+        limitation ??= res.limitationNote;
         for (final cue in res.cues) {
           allCues.add(
             cue.copyWith(
@@ -1137,6 +1207,7 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
         success: true,
         cues: allCues,
         engineLabel: 'whisper.cpp (${whisperModel.modelName})',
+        limitationNote: limitation,
       );
     } catch (e) {
       if (ref.mounted) state = state.copyWith(isBusy: false, busyLabel: '');
@@ -1149,13 +1220,42 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
     }
   }
 
+  /// Runs offline phrase-verified translation without overwriting original or Roman script.
+  Future<({int translated, int unavailable})> translateAllCaptions(
+    String targetLang,
+  ) async {
+    if (state.captions.isEmpty) return (translated: 0, unavailable: 0);
+    _pushUndoSnapshot();
+    final res = await ref.read(translationEngineProvider).translateCues(
+          cues: state.captions,
+          targetLang: targetLang,
+        );
+    state = state.copyWith(captions: res.cues);
+    await _persistTimeline();
+    return (translated: res.translatedCount, unavailable: res.unavailableCount);
+  }
+
+  /// Shifts all caption timestamps globally by [deltaMs].
+  Future<void> shiftCaptionTiming(int deltaMs) async {
+    if (deltaMs == 0 || state.captions.isEmpty) return;
+    _pushUndoSnapshot();
+    final next = state.captions.map((c) {
+      final s = (c.startMs + deltaMs).clamp(0, 86400000);
+      final e = (c.endMs + deltaMs).clamp(s + 200, 86400000);
+      return c.copyWith(startMs: s, endMs: e);
+    }).toList();
+    state = state.copyWith(captions: next);
+    await _persistTimeline();
+  }
+
   Future<void> addOrUpdateCaption(CaptionCue cue) async {
     _pushUndoSnapshot();
-    final te = ref.read(teluguEngineProvider);
+    final rom = ref.read(universalRomanizerProvider);
+    final autoRoman = rom.romanize(cue.text, languageHint: cue.languageCode);
     final enriched = cue.copyWith(
-      romanTeluguText: te.containsTeluguScript(cue.text)
-          ? te.toRomanTelugu(cue.text)
-          : cue.romanTeluguText,
+      romanTeluguText: cue.romanTeluguText.trim().isNotEmpty
+          ? cue.romanTeluguText.trim()
+          : autoRoman.text,
     );
     final idx = state.captions.indexWhere((c) => c.id == enriched.id);
     final next = [...state.captions];
@@ -1246,7 +1346,11 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
     await _persistTimeline();
   }
 
-  // --- Export 1080p / 4K Pipeline ---
+  // --- Export 720p / 1080p / 4K Pipeline (Async + Cancellation + Crash Recovery) ---
+
+  Future<void> cancelActiveExport() async {
+    await ref.read(ffmpegServiceProvider).cancelActiveExport();
+  }
 
   Future<ExportJobRecord?> exportVideo({
     required bool useHardwareAcceleration,
@@ -1267,6 +1371,7 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
     }
 
     final bundled = await ref.read(bundledAssetsProvider.future);
+    final ramProfile = ref.read(ramProfileProvider);
     final docs = await getApplicationDocumentsDirectory();
     final outDir = Directory(p.join(docs.path, 'kalacut_exports'));
     await outDir.create(recursive: true);
@@ -1277,7 +1382,7 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
       '${safeTitle}_${DateTime.now().millisecondsSinceEpoch}.mp4',
     );
 
-    // Build ASS subtitle file if captions enabled.
+    // Build styled ASS subtitle file honoring all 6 modes & SubtitleStyleSpec.
     String? assPath;
     if (proj.burnCaptions && state.captions.isNotEmpty) {
       final size = proj.aspectRatio.dimensionsForTier(proj.resolution);
@@ -1286,6 +1391,7 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
             playResX: size.width.round(),
             playResY: size.height.round(),
             mode: proj.captionMode,
+            style: proj.subtitleStyle,
           );
       assPath = p.join(outDir.path, '${proj.id}_subs.ass');
       await File(assPath).writeAsString(assContent, flush: true);
@@ -1297,6 +1403,23 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
               policies: state.audioPolicies,
             );
     final size = proj.aspectRatio.dimensionsForTier(proj.resolution);
+    final jobId = const Uuid().v4();
+
+    // Persist 'running' record first so restarts cleanly detect interrupted exports.
+    final runningJob = ExportJobRecord(
+      id: jobId,
+      projectId: proj.id,
+      outputPath: outPath,
+      width: size.width.round(),
+      height: size.height.round(),
+      fps: proj.fps,
+      status: 'running',
+      progress: 0.01,
+      audioAuditSummary: auditSummary,
+      createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      durationMs: state.totalDurationMs,
+    );
+    await _repo.upsertExportJob(runningJob);
 
     final req = ExportRenderRequest(
       project: proj,
@@ -1310,6 +1433,8 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
       lutFilesByAssetName: bundled.lutPaths,
       fontsDir: bundled.fontsDir,
       useHardwareAcceleration: useHardwareAcceleration,
+      x264Preset: ramProfile.x264Preset,
+      exportBranding: proj.exportBranding,
     );
 
     final result = await ref.read(ffmpegServiceProvider).runExport(
@@ -1319,28 +1444,30 @@ class ActiveEditorController extends Notifier<ActiveEditorState> {
           onLog: onLog,
         );
 
-    final job = ExportJobRecord(
-      id: const Uuid().v4(),
+    final finalJob = ExportJobRecord(
+      id: jobId,
       projectId: proj.id,
       outputPath: outPath,
       width: size.width.round(),
       height: size.height.round(),
       fps: proj.fps,
-      status: result.success ? 'succeeded' : 'failed',
+      status: result.wasCancelled
+          ? 'cancelled'
+          : (result.success ? 'succeeded' : 'failed'),
       progress: result.success ? 1.0 : 0.0,
       audioAuditSummary: auditSummary,
-      createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      createdAtMs: runningJob.createdAtMs,
       errorMessage: result.errorMessage,
       durationMs: state.totalDurationMs,
       fileSizeBytes: result.outputSizeBytes,
       hwAccelerated: result.usedHardwareEncoder,
     );
-    await _repo.upsertExportJob(job);
+    await _repo.upsertExportJob(finalJob);
 
     if (ref.mounted) {
-      state = state.copyWith(exportJobs: [job, ...state.exportJobs]);
+      state = state.copyWith(exportJobs: [finalJob, ...state.exportJobs]);
     }
-    return job;
+    return finalJob;
   }
 
   /// Helper to preview current ColorGrade preset easily.

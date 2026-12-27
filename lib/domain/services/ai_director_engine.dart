@@ -194,7 +194,7 @@ class AiDirectorEngine {
       id: const Uuid().v4(),
       projectId: project.id,
       conceptSummary: userConceptPrompt.trim().isEmpty
-          ? 'Auto-paced engaging story cut with preserved Telugu dialogue'
+          ? 'Auto-paced engaging story cut with preserved original dialogue'
           : userConceptPrompt.trim(),
       pacingStyle: style.pacingId,
       targetCutDurationMs: style.targetCutMs,

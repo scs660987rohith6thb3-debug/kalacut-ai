@@ -21,6 +21,8 @@ class ExportRenderRequest {
     this.videoBitrate,
     this.audioBitrate = '192k',
     this.crf = 19,
+    this.x264Preset = 'medium',
+    this.exportBranding = ExportBrandingOption.none,
   });
 
   final EditorProject project;
@@ -37,6 +39,8 @@ class ExportRenderRequest {
   final String? videoBitrate;
   final String audioBitrate;
   final int crf;
+  final String x264Preset;
+  final ExportBrandingOption exportBranding;
 }
 
 /// Pure, deterministic FFmpeg argument builder tested directly against real FFmpeg execution.
@@ -363,6 +367,23 @@ class FfmpegCommandBuilder {
       currentA = 'amixed';
     }
 
+    // Optional user-enabled branding attribution (OFF by default — zero unwanted watermarks!)
+    if (request.exportBranding == ExportBrandingOption.subtleCorner) {
+      filters.add(
+        "[$currentV]drawtext=text='Steeve Flashedits':x=w-tw-28:y=28:fontsize=24:fontcolor=white@0.65:box=1:boxcolor=black@0.35:boxborderw=8[vbrand]",
+      );
+      currentV = 'vbrand';
+    } else if (request.exportBranding == ExportBrandingOption.endCard &&
+        totalTimelineSec > 2.0) {
+      final showFrom = (totalTimelineSec - 2.0).toStringAsFixed(2);
+      filters.add(
+        "[$currentV]drawtext=text='Edited with Steeve Flashedits • Developed By Steeve Rohith':"
+        "x=(w-tw)/2:y=h-th-64:fontsize=26:fontcolor=white@0.9:box=1:boxcolor=black@0.5:boxborderw=10:"
+        "enable='gte(t\\,$showFrom)'[vbrand]",
+      );
+      currentV = 'vbrand';
+    }
+
     // Subtle broadcast loudness safety limiter (-1 dBTP)
     filters.add('[$currentA]alimiter=limit=0.95[afinal]');
     currentA = 'afinal';
@@ -381,7 +402,7 @@ class FfmpegCommandBuilder {
     } else {
       args.addAll([
         '-c:v', 'libx264',
-        '-preset', 'medium',
+        '-preset', request.x264Preset,
         '-crf', request.crf.toString(),
         '-maxrate', bitrate,
         '-bufsize', bitrate,

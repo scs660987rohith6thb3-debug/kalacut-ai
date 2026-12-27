@@ -91,10 +91,10 @@ class TwoHookEngine {
     } else {
       final fallbackTopic = _extractConceptTopic(conceptPrompt, primaryAsset?.displayName ?? 'story');
       h1Text = '$fallbackTopic — Key Moment';
-      h1Te = '$fallbackTopic — ముఖ్యమైన క్షణం';
-      h1Roman = '$fallbackTopic — Mukhyamaina kshanam';
+      h1Te = '$fallbackTopic — Key Moment';
+      h1Roman = '$fallbackTopic — Key Moment';
       h1Reason =
-          'Anchored to the opening frame of ${primaryAsset?.displayName ?? "your video"}. Add captions or analyze audio to sharpen dialogue hooks.';
+          'Anchored to the opening frame of ${primaryAsset?.displayName ?? "your video"}. Add captions or analyze audio to sharpen dialogue-driven hooks.';
       h1SourceId = primaryId;
       h1SourceStart = 0;
       h1Score = 0.62;
@@ -156,8 +156,8 @@ class TwoHookEngine {
     } else if (secondScene != null) {
       final sceneSec = (secondScene.scene.startMs / 1000).toStringAsFixed(1);
       h2Text = 'Turning point at ${sceneSec}s (${secondScene.scene.emotion})';
-      h2Te = '${sceneSec}s వద్ద కీలక మలుపు';
-      h2Roman = '${sceneSec}s vadda keelaka malupu';
+      h2Te = 'Turning point at ${sceneSec}s (${secondScene.scene.emotion})';
+      h2Roman = 'Turning point at ${sceneSec}s (${secondScene.scene.emotion})';
       h2Reason =
           'Second-highest visual salience (${(secondScene.scene.salienceScore * 100).round()}%) bridged right after the opening beat.';
       h2SourceId = secondScene.assetId;
@@ -165,9 +165,9 @@ class TwoHookEngine {
       h2Score = math.max(0.55, secondScene.scene.salienceScore);
     } else {
       final topic = _extractConceptTopic(conceptPrompt, primaryAsset?.displayName ?? 'story');
-      h2Text = 'Inside $topic — what changes next';
-      h2Te = '$topic లో అసలు మార్పు ఇక్కడే';
-      h2Roman = '$topic lo asalu maarpu ikkade';
+      h2Text = 'Inside $topic — what happens next';
+      h2Te = 'Inside $topic — what happens next';
+      h2Roman = 'Inside $topic — what happens next';
       h2Reason = 'Sets up the core story transition between 2.8s and 6.2s.';
       h2SourceId = primaryId;
       h2SourceStart = math.min(2800, primaryAsset?.durationMs ?? 0);
